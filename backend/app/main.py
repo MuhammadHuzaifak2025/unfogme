@@ -1,7 +1,6 @@
 """FastAPI application factory."""
 
 import asyncio
-import os
 import secrets
 import shutil
 import time
@@ -11,11 +10,9 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .context.code_search import find_rg
-from .context.vocabulary import repo_vocabulary
-from .harnesses.base import HarnessAdapter
-from .harnesses.registry import Connector, create_adapter, default_connectors
+from .core import Core
+from .harnesses.registry import Connector
 from .hub import EventHub
-from .query import QueryService
 from .schemas import (
     Component,
     Config,
@@ -28,9 +25,6 @@ from .schemas import (
     Transcript,
 )
 from .session import Session
-from .settings import DEFAULT_SPEECH_MODEL, SPEECH_MODELS, create_engine, create_session
-from .triggers.mouse import MouseTrigger
-from .warm import WarmLoop
 
 VERSION = "0.1.0"
 
@@ -71,10 +65,6 @@ def check_tools() -> dict[str, Component]:
 def create_app(
     token: str, port: int, session: Session | None = None, connectors: dict[str, Connector] | None = None
 ) -> FastAPI:
-    session = session or create_session()
-    connectors = connectors if connectors is not None else default_connectors()
-    selected: dict[str, str | None] = {"provider": None, "model": None, "effort": None}
-    speech = {"speech_model": DEFAULT_SPEECH_MODEL}
     hub = EventHub()
 
     def event(kind: str, data: dict) -> dict:
@@ -83,20 +73,14 @@ def create_app(
     def emit(kind: str, data: dict) -> None:
         hub.publish(event(kind, data))
 
-    session.emit = emit
-    queries = QueryService(session, None, emit)  # no connector until the user picks one
-    session.on_clear = queries.clear_topics
-    warm = WarmLoop(session, queries, float(os.environ.get("UNFOGME_WARM_SECONDS", 60)))
-    mouse = MouseTrigger(lambda: emit("query.trigger", {}))
+    core = Core(emit, session, connectors)
+    session, queries, connectors = core.session, core.queries, core.connectors
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        warm.start()
+        core.start()
         yield
-        mouse.close()
-        warm.close()
-        queries.close()
-        session.close()
+        core.close()
 
     app = FastAPI(
         title="unfogme", version=VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
@@ -136,10 +120,10 @@ def create_app(
     def get_config() -> Config:
         return Config(
             repo_path=str(queries.repo) if queries.repo else None,
-            mouse_button=mouse.button,
-            warm_enabled=warm.enabled,
-            **selected,
-            **speech,
+            mouse_button=core.mouse.button,
+            warm_enabled=core.warm.enabled,
+            speech_model=core.speech_model,
+            **core.selected,
         )
 
     @app.put("/config", status_code=204)
@@ -147,28 +131,16 @@ def create_app(
         """Changes only the fields that are sent."""
         sent = config.model_fields_set
         try:
-            if config.speech_model and config.speech_model != speech["speech_model"]:
-                if config.speech_model not in SPEECH_MODELS:
-                    raise ValueError("Unknown speech model")
-                session.set_engine(create_engine(config.speech_model))
-                speech["speech_model"] = config.speech_model
+            if config.speech_model:
+                core.set_speech_model(config.speech_model)
             if sent & {"provider", "model", "effort"}:
-                choice = {"provider": config.provider, "model": config.model, "effort": config.effort}
-                if choice != selected:
-                    complete = config.provider and config.model
-                    adapter = create_adapter(connectors, **choice) if complete else None
-                    queries.set_harness(adapter)
-                    selected.update(choice)
+                core.set_model(config.provider, config.model, config.effort)
             if config.repo_path:
-                queries.set_repo(config.repo_path)
-                if rg := find_rg():
-                    session.set_vocabulary(repo_vocabulary(queries.repo, rg))
+                core.set_repo(config.repo_path)
             if "warm_enabled" in sent:
-                warm.enabled = config.warm_enabled
-                if not warm.enabled:
-                    queries.cancel_background()
-            if "mouse_button" in sent and config.mouse_button != mouse.button:
-                mouse.set_button(config.mouse_button)
+                core.set_warm(config.warm_enabled)
+            if "mouse_button" in sent:
+                core.set_mouse_button(config.mouse_button)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except RuntimeError as error:

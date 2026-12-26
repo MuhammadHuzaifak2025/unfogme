@@ -30,6 +30,18 @@ describe('settings', () => {
     expect(parseSettings('{"provider":"claude","model":"sonnet"}')).toMatchObject({ provider: 'claude', model: 'sonnet' })
   })
 
+  it('keeps recording shortcuts apart from each other, and off stays off', () => {
+    expect(parseSettings('{"recordHotkey":null,"stopHotkey":"Ctrl+Shift+F9"}')).toMatchObject({
+      recordHotkey: null,
+      stopHotkey: 'Ctrl+Shift+F9'
+    })
+    expect(parseSettings('{"hotkey":"F8","recordHotkey":"F8","stopHotkey":"F8"}')).toMatchObject({
+      hotkey: 'F8',
+      recordHotkey: null,
+      stopHotkey: null
+    })
+  })
+
   it('keeps a known speech model only', () => {
     expect(parseSettings('{"speechModel":"small.en"}').speechModel).toBe('small.en')
     expect(parseSettings('{"speechModel":"large-v3"}').speechModel).toBe(DEFAULTS.speechModel)

@@ -39,6 +39,37 @@ To see the transcript in a terminal instead: `cd backend; .venv\Scripts\python -
 |---|---|---|
 | `UNFOGME_LANGUAGE` | `en` | a language code, or `auto` |
 
+## Terminal app
+
+The same capture and answers without the desktop app. After the setup above (only the `backend` part is needed,
+plus ripgrep on your `PATH` if `desktop` is not installed):
+
+```powershell
+backend\.venv\Scripts\unfogme
+```
+
+Type `help` for every command. A first session looks like this:
+
+```text
+consent
+repo D:\path\to\your\code
+use claude haiku
+start
+```
+
+| Shortcut | Does |
+|---|---|
+| `Ctrl+Alt+R` | start or pause listening |
+| `Ctrl+Alt+S` | stop listening, which clears the transcript |
+| `Alt+M` | ask about what was just said |
+
+They work while any window has focus. Change one with `hotkey record Ctrl+Shift+F9`, or turn it off with
+`hotkey record off`. `mouse x1` adds a mouse side button that asks.
+
+Settings commands also run one at a time, such as `unfogme use claude sonnet high`, `unfogme settings` or
+`unfogme ask "how are credits charged?"`. The terminal app keeps its settings in `%APPDATA%\unfogme\cli.json`,
+separate from the desktop app's. Run one app at a time: only one of them can hold a shortcut.
+
 ## Ask about your code
 
 On the **Models** page, choose a tool, a model and a reasoning effort (low is fastest). There is no default, and nothing is sent until you choose.
@@ -58,8 +89,9 @@ but the filter cannot recognise every secret.
 
 ## During a call
 
-Press **Start listening**, then `Alt+M` when you want the card; press it again to close it. The card does not
-take focus. The shortcut and an optional mouse side button are set under **Settings**.
+Press **Start listening** or `Ctrl+Alt+R` (which also pauses), then `Alt+M` when you want the card; press it again to
+close it. The card does not take focus. `Ctrl+Alt+S` stops listening and clears the transcript. The shortcuts and an
+optional mouse side button are set under **Settings**.
 
 **Prepare cards while listening** is on by default. When a new technical topic comes up, it sends that part of
 the transcript and the matching code to the chosen model without being asked, at most once a minute. Turn it off to

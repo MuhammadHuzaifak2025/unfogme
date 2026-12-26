@@ -310,3 +310,16 @@ Focus stayed with the program in front. Not yet measured in a real call.
 2. Is VS Code the only editor link to support in v0.1?
 3. Should the overlay be hidden from screen sharing? The default here is visible, in line with the spec's transparency stance.
 4. Do the CLI provider's terms allow this use for community distribution? Check before release.
+
+## Terminal app
+
+`app/cli` is a second front end over the same core as the HTTP API (`app/core.py`), so capture, retrieval, model
+selection and their rules are one implementation. It runs in one process with no server or token.
+
+- Shortcuts are registered with Windows `RegisterHotKey`, so they work from any window and a conflict is reported
+  instead of both programs reacting. Defaults match the desktop app: `Ctrl+Alt+R` record/pause, `Ctrl+Alt+S` stop,
+  `Alt+M` ask.
+- Consent is required before capture, as in the desktop app, and is recorded separately.
+- Settings are in `%APPDATA%/unfogme/cli.json`. Transcript, code and typed questions are not written to disk.
+- Control characters are removed from speech and model output before printing.
+- Not in the terminal app: the floating card, clickable refs and a rendered diagram (`diagram` prints Mermaid text).

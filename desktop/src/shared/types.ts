@@ -68,9 +68,18 @@ export type SessionAction = keyof typeof SESSION_ACTIONS
 
 export type MouseButton = 'x1' | 'x2' | null
 
+/** The settings that hold a global shortcut. */
+export const HOTKEYS = ['hotkey', 'recordHotkey', 'stopHotkey'] as const
+export type HotkeySetting = (typeof HOTKEYS)[number]
+
 export interface Settings {
   repoPath: string | null
+  /** Shows the card and asks about what was just said. */
   hotkey: string
+  /** Starts or pauses listening; null is off. */
+  recordHotkey: string | null
+  /** Stops listening, which also clears the transcript; null is off. */
+  stopHotkey: string | null
   mouseButton: MouseButton
   warmEnabled: boolean
   /** No default: nothing is sent anywhere until the user has chosen both. */

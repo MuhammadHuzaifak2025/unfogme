@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Bridge, SessionAction, Status } from '../../shared/types'
 import { Ask } from './Ask'
+import { Connectors } from './Connectors'
 import { Settings } from './Settings'
 import { Transcript } from './Transcript'
 
@@ -13,7 +14,6 @@ declare global {
 const LABELS: Record<string, string> = {
   audio: 'Audio capture',
   stt: 'Speech to text',
-  claude: 'Claude Code CLI',
   rg: 'ripgrep',
   git: 'git'
 }
@@ -87,6 +87,9 @@ export function App() {
         </>
       )}
 
+      <h2>Model</h2>
+      <Connectors status={status} />
+      <h2>Ask</h2>
       <Ask repoPath={status.settings.repoPath} />
       <h2>Settings</h2>
       <Settings status={status} />

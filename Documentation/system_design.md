@@ -154,6 +154,18 @@ claude -p --model haiku --tools "" --strict-mcp-config --safe-mode \
 
 The interface is the spec's `HarnessAdapter`, plus `check()` for setup and `close()`. There is no `session_id`: `prewarm()` starts the next process and `ask()` uses it.
 
+### Connectors (added after Phase 4)
+
+The user picks a connector and a model; there is no default. `GET /connectors`, `GET /connectors/{id}/models`,
+`POST /connectors/{id}/login` (opens the tool's own sign-in; the app never handles credentials) and
+`PUT /config {provider, model}`.
+
+OpenCode by default lets the model read files and run commands, and saves prompts to a database. The adapter
+denies all permissions and tools, uses `OPENCODE_DB=:memory:`, and isolates global and project config.
+`tests/test_opencode.py` runs the real CLI against a local fake model to check this.
+
+Codex and Antigravity stay unselectable until they can be shown to run without file access.
+
 ## 7. Desktop app design
 
 ### 7.1 Overlay

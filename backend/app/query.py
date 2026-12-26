@@ -45,7 +45,9 @@ def transcript_prompt(segments) -> str:
 
 
 class QueryService:
-    def __init__(self, session: Session, harness: HarnessAdapter, emit: Callable[[str, dict], None]) -> None:
+    def __init__(
+        self, session: Session, harness: HarnessAdapter | None, emit: Callable[[str, dict], None]
+    ) -> None:
         self.session = session
         self.harness = harness
         self.emit = emit
@@ -63,7 +65,8 @@ class QueryService:
         if repo.resolve() != self.repo:
             self.clear_topics()
         self.repo = repo.resolve()
-        threading.Thread(target=self.harness.prewarm, daemon=True).start()
+        if self.harness:
+            threading.Thread(target=self.harness.prewarm, daemon=True).start()
 
     def start(self, question: str | None = None) -> str:
         """Returns at once. Progress arrives as query.* events."""
@@ -77,6 +80,18 @@ class QueryService:
             self._background.set()  # the person waiting comes first
         threading.Thread(target=self._run, args=(query_id, question, cancel), name="query", daemon=True).start()
         return query_id
+
+    def set_harness(self, harness: HarnessAdapter | None) -> None:
+        """Switch connector or model. Cards prepared with the old one are dropped."""
+        with self._lock:
+            old, self.harness = self.harness, harness
+            if self._current:
+                self._current[1].set()
+        self.clear_topics()
+        if old:
+            old.close()
+        if harness:
+            threading.Thread(target=harness.prewarm, daemon=True).start()
 
     def cancel(self, query_id: str) -> None:
         with self._lock:
@@ -94,7 +109,8 @@ class QueryService:
         """Make a card for this topic ahead of time. Skipped while a question is being answered."""
         repo, rg = self.repo, find_rg()
         with self._lock:
-            if repo is None or rg is None or self._running:
+            harness = self.harness
+            if harness is None or repo is None or rg is None or self._running:
                 return False
             cancel = self._background = threading.Event()
         generation = self.topics.generation
@@ -103,12 +119,12 @@ class QueryService:
         if found and not found[1]:
             return False
         ask = redact(transcript_prompt(segments))
-        card = self.harness.ask(f"{ask}\n\n{context.prompt()}", cancel)
+        card = harness.ask(f"{ask}\n\n{context.prompt()}", cancel)
         self.topics.put(repo, context, card_payload(card, context), head, generation)
         if generation != self.topics.generation:
             return False
         self.emit("topic.warmed", {"topic": card.topic, "files": sorted({h.path for h in context.hits})})
-        self.harness.prewarm()
+        harness.prewarm()
         return True
 
     def close(self) -> None:
@@ -116,7 +132,8 @@ class QueryService:
         with self._lock:
             if self._current:
                 self._current[1].set()
-        self.harness.close()
+        if self.harness:
+            self.harness.close()
 
     def _run(self, query_id: str, question: str | None, cancel: threading.Event) -> None:
         started = time.monotonic()
@@ -161,8 +178,12 @@ class QueryService:
                 send("query.card", card=entry.card, cached=True, stale=stale,
                      age_s=round(time.time() - entry.warmed_at), latency_ms=round((time.monotonic() - started) * 1000))
 
+            harness = self.harness
+            if harness is None:
+                return fail("no_model", "Choose a connector and a model in Settings.")
+
             ask = f"Question: {question}" if question else transcript_prompt(segments)
-            card = self.harness.ask(
+            card = harness.ask(
                 f"{redact(ask)}\n\n{context.prompt()}",
                 cancel,
                 on_answer=lambda answer: send("query.partial", direct_answer=answer),
@@ -180,5 +201,5 @@ class QueryService:
         finally:
             with self._lock:
                 self._running.discard(query_id)
-            if not cancel.is_set():
+            if not cancel.is_set() and self.harness:
                 self.harness.prewarm()

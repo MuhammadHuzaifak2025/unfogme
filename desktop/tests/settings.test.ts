@@ -24,6 +24,12 @@ describe('shortcuts', () => {
 })
 
 describe('settings', () => {
+  it('has no connector or model until one is chosen', () => {
+    expect(parseSettings('{}')).toMatchObject({ provider: null, model: null })
+    expect(parseSettings('{"model":"haiku"}')).toMatchObject({ provider: null, model: null })
+    expect(parseSettings('{"provider":"claude","model":"sonnet"}')).toMatchObject({ provider: 'claude', model: 'sonnet' })
+  })
+
   it('falls back to defaults for anything unusable', () => {
     expect(parseSettings('not json')).toEqual(DEFAULTS)
     expect(parseSettings('{"hotkey":"M","mouseButton":"left","repoPath":"Z:/nope"}')).toEqual(DEFAULTS)

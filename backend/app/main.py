@@ -12,10 +12,20 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .context.code_search import find_rg
 from .harnesses.base import HarnessAdapter
-from .harnesses.claude_code import ClaudeCodeAdapter
+from .harnesses.registry import Connector, create_adapter, default_connectors
 from .hub import EventHub
 from .query import QueryService
-from .schemas import Component, Config, Event, Health, QueryRequest, QueryStarted, Transcript
+from .schemas import (
+    Component,
+    Config,
+    ConnectorInfo,
+    Event,
+    Health,
+    Models,
+    QueryRequest,
+    QueryStarted,
+    Transcript,
+)
 from .session import Session
 from .settings import create_session
 from .triggers.mouse import MouseTrigger
@@ -53,16 +63,16 @@ def _tool(path: str | None) -> Component:
     return Component(status="found" if path else "missing", detail=path)
 
 
-def check_tools(harness: HarnessAdapter) -> dict[str, Component]:
-    # "found" means the executable exists. Sign-in is only known once a query runs.
-    return {"claude": _tool(harness.check()), "rg": _tool(find_rg()), "git": _tool(shutil.which("git"))}
+def check_tools() -> dict[str, Component]:
+    return {"rg": _tool(find_rg()), "git": _tool(shutil.which("git"))}
 
 
 def create_app(
-    token: str, port: int, session: Session | None = None, harness: HarnessAdapter | None = None
+    token: str, port: int, session: Session | None = None, connectors: dict[str, Connector] | None = None
 ) -> FastAPI:
     session = session or create_session()
-    harness = harness or ClaudeCodeAdapter(os.environ.get("UNFOGME_CLAUDE_MODEL", "haiku"))
+    connectors = connectors if connectors is not None else default_connectors()
+    selected: dict[str, str | None] = {"provider": None, "model": None}
     hub = EventHub()
 
     def event(kind: str, data: dict) -> dict:
@@ -72,7 +82,7 @@ def create_app(
         hub.publish(event(kind, data))
 
     session.emit = emit
-    queries = QueryService(session, harness, emit)
+    queries = QueryService(session, None, emit)  # no connector until the user picks one
     session.on_clear = queries.clear_topics
     warm = WarmLoop(session, queries, float(os.environ.get("UNFOGME_WARM_SECONDS", 60)))
     mouse = MouseTrigger(lambda: emit("query.trigger", {}))
@@ -93,7 +103,7 @@ def create_app(
 
     @app.get("/health")
     def health() -> Health:
-        components = {"audio": session.audio, "stt": session.stt(), **check_tools(harness)}
+        components = {"audio": session.audio, "stt": session.stt(), **check_tools()}
         return Health(version=VERSION, state=session.state, components=components)
 
     @app.post("/session/start", status_code=204)
@@ -126,6 +136,7 @@ def create_app(
             repo_path=str(queries.repo) if queries.repo else None,
             mouse_button=mouse.button,
             warm_enabled=warm.enabled,
+            **selected,
         )
 
     @app.put("/config", status_code=204)
@@ -133,6 +144,13 @@ def create_app(
         """Changes only the fields that are sent."""
         sent = config.model_fields_set
         try:
+            if sent & {"provider", "model"}:
+                choice = {"provider": config.provider, "model": config.model}
+                if choice != selected:
+                    complete = config.provider and config.model
+                    adapter = create_adapter(connectors, config.provider, config.model) if complete else None
+                    queries.set_harness(adapter)
+                    selected.update(choice)
             if config.repo_path:
                 queries.set_repo(config.repo_path)
             if "warm_enabled" in sent:
@@ -145,6 +163,26 @@ def create_app(
             raise HTTPException(422, str(error)) from error
         except RuntimeError as error:
             raise HTTPException(503, str(error)) from error
+
+    def connector(connector_id: str) -> Connector:
+        if connector_id not in connectors:
+            raise HTTPException(404, "Unknown connector")
+        return connectors[connector_id]
+
+    @app.get("/connectors")
+    def list_connectors() -> list[ConnectorInfo]:
+        return [ConnectorInfo(**c.describe()) for c in connectors.values()]
+
+    @app.get("/connectors/{connector_id}/models")
+    def list_models(connector_id: str) -> Models:
+        return Models(models=connector(connector_id).models())
+
+    @app.post("/connectors/{connector_id}/login", status_code=204)
+    def login(connector_id: str) -> None:
+        try:
+            connector(connector_id).sign_in()
+        except (ValueError, OSError) as error:
+            raise HTTPException(422, str(error)) from error
 
     @app.post("/query", status_code=202)
     def query(request: QueryRequest) -> QueryStarted:

@@ -2,7 +2,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { acceleratorProblem } from '../shared/accelerator'
 import type { Settings } from '../shared/types'
 
-export const DEFAULTS: Settings = { repoPath: null, hotkey: 'Alt+M', mouseButton: null, warmEnabled: true }
+export const DEFAULTS: Settings = {
+  repoPath: null,
+  hotkey: 'Alt+M',
+  mouseButton: null,
+  warmEnabled: true,
+  provider: null,
+  model: null
+}
 
 export type Saved = Settings & { overlayPosition?: { x: number; y: number } }
 
@@ -20,6 +27,8 @@ export function parseSettings(json: string): Saved {
     hotkey: typeof raw.hotkey === 'string' && !acceleratorProblem(raw.hotkey) ? raw.hotkey : DEFAULTS.hotkey,
     mouseButton: raw.mouseButton === 'x1' || raw.mouseButton === 'x2' ? raw.mouseButton : null,
     warmEnabled: raw.warmEnabled !== false,
+    provider: typeof raw.provider === 'string' ? raw.provider : null,
+    model: typeof raw.provider === 'string' && typeof raw.model === 'string' ? raw.model : null,
     ...(typeof position?.x === 'number' &&
       typeof position.y === 'number' && { overlayPosition: { x: position.x, y: position.y } })
   }

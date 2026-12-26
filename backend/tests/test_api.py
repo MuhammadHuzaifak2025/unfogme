@@ -3,14 +3,14 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.main import create_app
-from tests.fakes import FakeHarness, fake_session
+from tests.fakes import FakeConnector, fake_session
 
 AUTH = {"Authorization": "Bearer secret"}
 
 
 @pytest.fixture
 def client():
-    app = create_app("secret", 1234, session=fake_session(), harness=FakeHarness())
+    app = create_app("secret", 1234, session=fake_session(), connectors={"fake": FakeConnector()})
     with TestClient(app, base_url="http://127.0.0.1:1234") as client:
         yield client
 
@@ -18,7 +18,7 @@ def client():
 def test_health(client):
     body = client.get("/health", headers=AUTH).json()
     assert body["state"] == "idle"
-    assert set(body["components"]) == {"audio", "stt", "claude", "rg", "git"}
+    assert set(body["components"]) == {"audio", "stt", "rg", "git"}
 
 
 @pytest.mark.parametrize(
@@ -53,3 +53,18 @@ def test_session_controls_and_transcript(client):
     assert client.get("/transcript", headers=AUTH).json() == {"segments": []}
     assert client.get("/transcript?seconds=500", headers=AUTH).status_code == 422
     assert client.post("/session/stop", headers=AUTH).status_code == 204
+
+
+def test_nothing_is_selected_until_the_user_chooses(client):
+    assert client.get("/config", headers=AUTH).json()["provider"] is None
+    assert [c["id"] for c in client.get("/connectors", headers=AUTH).json()] == ["fake"]
+    assert client.get("/connectors/fake/models", headers=AUTH).json() == {"models": ["small", "large"]}
+
+    choose = lambda **body: client.put("/config", headers=AUTH, json=body).status_code
+    assert choose(provider="nope", model="small") == 422
+    assert choose(provider="fake", model="--dangerous") == 422
+    assert client.get("/config", headers=AUTH).json()["model"] is None
+
+    assert choose(provider="fake", model="small") == 204
+    config = client.get("/config", headers=AUTH).json()
+    assert (config["provider"], config["model"]) == ("fake", "small")

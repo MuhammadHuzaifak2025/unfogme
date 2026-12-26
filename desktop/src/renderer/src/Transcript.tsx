@@ -4,7 +4,9 @@ import { applyTranscript, recent } from './transcript-state'
 
 export function Transcript() {
   const [segments, setSegments] = useState<Segment[]>([])
-  const end = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLElement>(null)
+  /** False while the user is reading older lines. */
+  const following = useRef(true)
 
   useEffect(() => {
     const unsubscribe = window.unfogme.onTranscript((event) => setSegments((s) => applyTranscript(s, event)))
@@ -20,20 +22,24 @@ export function Transcript() {
     }
   }, [])
 
+  // Moves only the transcript box. scrollIntoView would also drag the whole window back to it.
   useEffect(() => {
-    // Braces matter: newer Chromium returns a Promise here, which React would call as cleanup.
-    end.current?.scrollIntoView({ block: 'end' })
+    if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [segments])
 
+  const onScroll = () => {
+    const { scrollTop, scrollHeight, clientHeight } = box.current!
+    following.current = scrollHeight - scrollTop - clientHeight < 24
+  }
+
   return (
-    <section className="transcript" aria-live="polite">
+    <section ref={box} onScroll={onScroll} className="transcript" aria-live="polite">
       {segments.length === 0 && <p className="hint">Nothing heard in the last 90 seconds.</p>}
       {segments.map((segment) => (
         <p key={segment.id} className={segment.speaker}>
           <b>{segment.speaker === 'YOU' ? 'You' : 'Colleague'}</b> {segment.text}
         </p>
       ))}
-      <div ref={end} />
     </section>
   )
 }

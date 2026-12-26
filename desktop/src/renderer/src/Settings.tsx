@@ -46,8 +46,8 @@ export function Settings({ status }: { status: Status }) {
         <label className="grow" htmlFor="warm">
           Prepare cards while listening
           <small className="hint">
-            When a new technical topic comes up, sends that part of the transcript and matching code to Claude without
-            being asked. At most once a minute.
+            When a new technical topic comes up, sends that part of the transcript and matching code to the chosen model
+            without being asked. At most once a minute.
           </small>
         </label>
         <input

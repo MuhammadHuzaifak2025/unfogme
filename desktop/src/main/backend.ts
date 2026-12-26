@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import WebSocket from 'ws'
-import { type Health, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent } from '../shared/types'
+import { type Connector, type Health, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent } from '../shared/types'
 import { type BackendEvent, applyEvent } from './events'
 import { type Connection, Sidecar, type SidecarOptions } from './sidecar'
 
@@ -77,8 +77,35 @@ export class Backend extends EventEmitter<{
   }
 
   /** Sends only the fields given. */
-  configure(config: { repo_path?: string; mouse_button?: MouseButton; warm_enabled?: boolean }): Promise<string | null> {
+  configure(config: {
+    repo_path?: string
+    mouse_button?: MouseButton
+    warm_enabled?: boolean
+    provider?: string | null
+    model?: string | null
+  }): Promise<string | null> {
     return this.command('PUT', '/config', config)
+  }
+
+  connectors(): Promise<Connector[]> {
+    return this.read<Connector[]>('/connectors', [])
+  }
+
+  async models(id: string): Promise<string[]> {
+    return (await this.read(`/connectors/${encodeURIComponent(id)}/models`, { models: [] as string[] })).models
+  }
+
+  signIn(id: string): Promise<string | null> {
+    return this.command('POST', `/connectors/${encodeURIComponent(id)}/login`)
+  }
+
+  private async read<T>(path: string, fallback: T): Promise<T> {
+    try {
+      const response = await this.request('GET', path)
+      return response.ok ? ((await response.json()) as T) : fallback
+    } catch {
+      return fallback
+    }
   }
 
   private async command(

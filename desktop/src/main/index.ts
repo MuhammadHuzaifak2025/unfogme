@@ -78,7 +78,9 @@ function main(): void {
         repoPath: settings.repoPath,
         hotkey: settings.hotkey,
         mouseButton: settings.mouseButton,
-        warmEnabled: settings.warmEnabled
+        warmEnabled: settings.warmEnabled,
+        provider: settings.provider,
+        model: settings.model
       },
       triggerError: hotkeyError ?? mouseError,
       preparedTopic
@@ -145,6 +147,16 @@ function main(): void {
         settings.warmEnabled = change.warmEnabled
         await backend.configure({ warm_enabled: change.warmEnabled })
       }
+      if (change.provider !== undefined || change.model !== undefined) {
+        const provider = typeof change.provider === 'string' ? change.provider : settings.provider
+        // A model belongs to one connector, so switching connector clears it.
+        const model = typeof change.model === 'string' ? change.model : provider === settings.provider ? settings.model : null
+        const failure = await backend.configure({ provider, model })
+        if (failure) return failure
+        settings.provider = provider
+        settings.model = model
+        preparedTopic = null
+      }
       saveSettings(settingsFile, settings)
       publish()
       return null
@@ -185,6 +197,9 @@ function main(): void {
       await backend.configure({ repo_path: settings.repoPath })
       publish()
     })
+    ipcMain.handle('connectors:list', () => backend.connectors())
+    ipcMain.handle('connectors:models', (_event, id: unknown) => backend.models(String(id)))
+    ipcMain.handle('connectors:sign-in', (_event, id: unknown) => backend.signIn(String(id)))
     ipcMain.handle('settings:update', (_event, change: Partial<Settings>) => updateSettings(change ?? {}))
     ipcMain.handle('query:ask', (_event, question: unknown) =>
       backend.ask(typeof question === 'string' ? question.slice(0, 500) : '')
@@ -211,6 +226,8 @@ function main(): void {
           mouse_button: settings.mouseButton,
           warm_enabled: settings.warmEnabled
         })
+        // Fails if the tool was uninstalled since; queries then ask the user to choose again.
+        await backend.configure({ provider: settings.provider, model: settings.model })
         publish()
       })()
     })

@@ -5,6 +5,7 @@ import numpy as np
 
 from app.audio.capture import Chunk
 from app.harnesses.base import CodeRef, GlanceCard, HarnessAdapter, Missing
+from app.harnesses.registry import Connector
 from app.session import Session
 
 
@@ -77,3 +78,19 @@ class FakeHarness(HarnessAdapter):
             mermaid_diagram="flowchart LR",
             clarifying_question="Refunds?",
         )
+
+
+class FakeConnector(Connector):
+    id, label = "fake", "Fake"
+
+    def __init__(self) -> None:
+        self.harness = FakeHarness()
+
+    def path(self):
+        return "fake"
+
+    def models(self):
+        return ["small", "large"]
+
+    def adapter(self, model):
+        return self.harness

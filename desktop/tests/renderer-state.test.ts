@@ -15,6 +15,8 @@ describe('transcript state', () => {
   })
 
   it('forgets lines older than the buffer', () => {
+    const fresh = [segment(3, 100)]
+    expect(recent(fresh, 150)).toBe(fresh)
     expect(recent([segment(1, 0), segment(2, 100)], 150).map((s) => s.id)).toEqual([2])
   })
 })

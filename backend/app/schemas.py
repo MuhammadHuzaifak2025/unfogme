@@ -36,6 +36,22 @@ class Config(BaseModel):
     repo_path: str | None = None
     mouse_button: Literal["x1", "x2"] | None = None
     warm_enabled: bool = True
+    provider: str | None = None
+    model: str | None = None
+
+
+class ConnectorInfo(BaseModel):
+    id: str
+    label: str
+    installed: bool
+    supported: bool
+    signed_in: bool | None
+    detail: str | None
+    note: str | None
+
+
+class Models(BaseModel):
+    models: list[str]
 
 
 class QueryRequest(BaseModel):

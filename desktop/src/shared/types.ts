@@ -73,6 +73,19 @@ export interface Settings {
   hotkey: string
   mouseButton: MouseButton
   warmEnabled: boolean
+  /** No default: nothing is sent anywhere until the user has chosen both. */
+  provider: string | null
+  model: string | null
+}
+
+export interface Connector {
+  id: string
+  label: string
+  installed: boolean
+  supported: boolean
+  signed_in: boolean | null
+  detail: string | null
+  note: string | null
 }
 
 /** What the main process tells the renderer. */
@@ -97,6 +110,10 @@ export interface Bridge {
   /** Resolves to an error message, or null on success. */
   session(action: SessionAction): Promise<string | null>
   chooseRepo(): Promise<void>
+  connectors(): Promise<Connector[]>
+  models(connectorId: string): Promise<string[]>
+  /** Opens the tool's own sign-in in a terminal. Resolves to an error message, or null. */
+  signIn(connectorId: string): Promise<string | null>
   /** Resolves to an error message, or null on success. */
   updateSettings(change: Partial<Omit<Settings, 'repoPath'>>): Promise<string | null>
   /** An empty question means "what was just said". Resolves to an error message, or null. */

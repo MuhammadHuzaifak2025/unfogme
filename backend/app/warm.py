@@ -44,7 +44,7 @@ class WarmLoop:
         if not self.enabled or self.session.state not in ("listening", "degraded"):
             return False
         repo, rg = self.queries.repo, find_rg()
-        if repo is None or rg is None:
+        if self.queries.harness is None or repo is None or rg is None:
             return False
         segments = self.session.buffer.slice()
         fresh = [s for s in segments if s.id > self._last_segment]

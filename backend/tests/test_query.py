@@ -54,7 +54,7 @@ def test_nothing_heard():
 
 
 def test_the_model_gets_no_tools_and_saves_nothing():
-    command = ClaudeCodeAdapter().command("claude")
+    command = ClaudeCodeAdapter("haiku").command("claude")
     assert command[command.index("--tools") + 1] == ""
     assert command[command.index("--effort") + 1] == "low"
     assert {"--safe-mode", "--strict-mcp-config", "--no-session-persistence"} <= set(command)
@@ -64,7 +64,7 @@ class Scripted(ClaudeCodeAdapter):
     """Runs a stand-in program in place of the CLI."""
 
     def __init__(self, script: str) -> None:
-        super().__init__()
+        super().__init__("haiku")
         self.script = script
 
     def check(self):
@@ -117,3 +117,19 @@ def test_an_empty_question_uses_what_was_heard(repo):
     assert done.wait(10)
     assert "query.card" in events
     assert "[PEER] how are credits charged" in service.harness.prompts[0]
+
+
+@needs_rg
+def test_without_a_model_the_code_is_shown_but_nothing_is_sent(repo):
+    events, done = {}, threading.Event()
+
+    def emit(kind, data):
+        events[kind] = data
+        if kind == "query.error":
+            done.set()
+
+    service = QueryService(fake_session(), None, emit)
+    service.set_repo(str(repo))
+    service.start("how do we calculate credits?")
+    assert done.wait(10)
+    assert events["query.error"]["code"] == "no_model" and events["query.context"]["hits"]

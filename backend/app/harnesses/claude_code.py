@@ -2,21 +2,19 @@
 
 import json
 import logging
-import os
 import queue
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from pathlib import Path
 
 from pydantic import ValidationError
 
 from .base import GlanceCard, HarnessAdapter, HarnessError
+from .process import NO_WINDOW, clean_env, resolve_npm
 
 log = logging.getLogger(__name__)
 
@@ -33,12 +31,6 @@ comment saying so. Code you were not shown is NOT missing: never list it here. U
 mermaid_diagram: "flowchart LR" with 3 to 5 nodes, one edge per line, each node an id with a quoted label:
 A["Usage tokens"] --> B["Apply weight"]
 clarifying_question: one question worth asking the colleague."""
-
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-# Set when the app is started from inside a Claude Code session; they change how the child behaves.
-_PARENT_SESSION_VARS = ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID",
-                        "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN")  # fmt: skip
-
 
 # Matches only once the closing quote has arrived, so escapes are never cut in half.
 _ANSWER = re.compile(r'''"direct_answer"\s*:\s*("(?:[^"\\]|\\.)*")''')
@@ -66,20 +58,14 @@ class AnswerWatcher:
 
 
 def resolve_claude() -> str | None:
-    """The real executable. A .cmd wrapper would route our arguments through cmd.exe."""
-    found = shutil.which("claude")
-    if not found or Path(found).suffix.lower() not in (".cmd", ".bat", ".ps1"):
-        return found
-    exe = Path(found).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
-    return str(exe) if exe.is_file() else None
+    return resolve_npm("claude", "@anthropic-ai", "claude-code", "bin", "claude.exe")
 
 
 class _Process:
     def __init__(self, args: list[str], cwd: str) -> None:
-        env = {k: v for k, v in os.environ.items() if k not in _PARENT_SESSION_VARS}
         self.popen = subprocess.Popen(
-            args, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            encoding="utf-8", errors="replace", creationflags=_NO_WINDOW,
+            args, cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
         )  # fmt: skip
         self.lines: queue.Queue = queue.Queue()
         self.errors: deque[str] = deque(maxlen=5)
@@ -133,7 +119,7 @@ class ClaudeCodeAdapter(HarnessAdapter):
 
     TIMEOUT = 12.0
 
-    def __init__(self, model: str = "haiku") -> None:
+    def __init__(self, model: str) -> None:
         self.model = model
         self._spare: _Process | None = None
         self._lock = threading.Lock()

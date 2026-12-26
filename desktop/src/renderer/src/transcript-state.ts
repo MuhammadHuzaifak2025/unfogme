@@ -4,7 +4,9 @@ import type { Segment, TranscriptEvent } from '../../shared/types'
 export const WINDOW_SECONDS = 90
 
 export function recent(segments: Segment[], nowSeconds: number): Segment[] {
-  return segments.filter((s) => s.t_end >= nowSeconds - WINDOW_SECONDS)
+  const kept = segments.filter((s) => s.t_end >= nowSeconds - WINDOW_SECONDS)
+  // The same array when nothing expired, so React does not redraw.
+  return kept.length === segments.length ? segments : kept
 }
 
 export function applyTranscript(segments: Segment[], event: TranscriptEvent): Segment[] {

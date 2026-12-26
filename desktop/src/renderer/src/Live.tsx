@@ -35,8 +35,8 @@ export function Live({ status, chooseModel }: { status: Status; chooseModel: () 
   const running = status.backend === 'running'
   const audio = status.health?.components.audio
   const stt = status.health?.components.stt
-  // "Mic: name\nColleague: name"
-  const [mic = 'Your microphone', colleague = 'System sound'] =
+  // "Mic: name\nColleague: name" while listening.
+  const [mic = 'Not listening', system = 'Not listening'] =
     audio?.status === 'ready' ? (audio.detail ?? '').split('\n').map((line) => line.replace(/^\w+: /, '')) : []
 
   if (!status.consented) {
@@ -92,8 +92,8 @@ export function Live({ status, chooseModel }: { status: Status; chooseModel: () 
       {stt?.status === 'error' && <p className="notice bad">{stt.detail}</p>}
 
       <section className="card">
-        <Meter label="You" level={levels.you} active={listening} device={mic} />
-        <Meter label="Colleague" level={levels.peer} active={listening} device={colleague} />
+        <Meter label="Mic" level={levels.you} active={listening} device={mic} />
+        <Meter label="Call audio" level={levels.peer} active={listening} device={system} />
         <Transcript />
       </section>
 

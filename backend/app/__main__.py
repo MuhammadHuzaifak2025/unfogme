@@ -5,6 +5,7 @@ Reads the token from UNFOGME_TOKEN, binds a free loopback port, and prints one J
 """
 
 import json
+import logging
 import os
 import socket
 import sys
@@ -29,6 +30,10 @@ def main() -> int:
     if not token:
         print("UNFOGME_TOKEN is not set", file=sys.stderr)
         return 2
+
+    # Our own progress lines, on stderr. stdout carries only the ready message.
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("app").setLevel(logging.INFO)
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind(("127.0.0.1", 0))

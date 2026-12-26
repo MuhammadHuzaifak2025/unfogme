@@ -24,6 +24,23 @@ def resolve_opencode() -> str | None:
     return resolve_npm("opencode", "opencode-ai", "node_modules", "opencode-windows-x64", "bin", "opencode.exe")
 
 
+# The log line quotes the request too, but there every quote is escaped, so these only match real fields.
+_STATUS = re.compile(r'"statusCode":(\d{3})')
+_MESSAGE = re.compile(r'''"responseBody":"(?:\\.|[^"\\])*?\\"message\\":\s*\\"(.*?)\\"''')
+# Waiting will not fix these within a meeting, though OpenCode keeps retrying.
+_FATAL = {401: "not signed in", 402: "out of credit", 403: "access refused", 404: "model not found", 429: "usage limit reached"}
+
+
+def fatal_error(log_line: str) -> str | None:
+    """What to tell the user about a log line, or None. The line itself is never kept."""
+    status = _STATUS.search(log_line)
+    if not status or int(status[1]) not in _FATAL:
+        return None
+    message = _MESSAGE.search(log_line)
+    detail = message[1].split(". ")[0] if message else _FATAL[int(status[1])]
+    return f"OpenCode: {detail[:200]}. Choose another model on the Models page."
+
+
 def parse_card(output: str) -> GlanceCard:
     """OpenCode has no schema option, so the card is JSON somewhere in the reply."""
     texts, error = [], None
@@ -89,6 +106,8 @@ class OpenCodeAdapter(HarnessAdapter):
 
     def command(self, executable: str) -> list[str]:
         args = [executable, "run", "--pure", "--agent", AGENT, "--model", self.model, "--format", "json"]
+        # Without --print-logs, a failed request is written to a log file with the whole prompt in it.
+        args += ["--print-logs", "--log-level", "ERROR"]
         return [*args, "--variant", self.effort] if self.effort else args
 
     def ask(
@@ -112,23 +131,47 @@ class OpenCodeAdapter(HarnessAdapter):
         try:
             process = subprocess.Popen(
                 self.command(executable), cwd=self._dir.name, env=env, stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
                 creationflags=NO_WINDOW,
             )  # fmt: skip
         except OSError as error:
             raise HarnessError(f"Could not start OpenCode: {error}") from error
+        output: list[str] = []
+        failure: list[str] = []
+
+        def send() -> None:
+            try:
+                process.stdin.write(prompt)  # never on the command line
+                process.stdin.close()
+            except OSError:
+                pass  # it has already exited; the output says why
+
+        def watch() -> None:
+            for line in process.stderr:
+                if not failure and (message := fatal_error(line)):
+                    failure.append(message)
+
+        threads = [
+            threading.Thread(target=send, daemon=True),
+            threading.Thread(target=watch, daemon=True),
+            threading.Thread(target=lambda: output.extend(process.stdout), daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
         try:
-            data: str | None = prompt  # over stdin, never on the command line
-            while True:
-                try:
-                    return process.communicate(data, timeout=0.1)[0]
-                except subprocess.TimeoutExpired:
-                    data = None
+            while process.poll() is None:
+                if failure:
+                    raise HarnessError(failure[0])
                 if cancel.is_set():
                     raise HarnessError("Cancelled")
                 if time.monotonic() > deadline:
-                    # It retries rate limits silently for a long time, so say what may be wrong.
-                    raise HarnessError("OpenCode did not answer in time. The model may be rate limited or out of credit.")
+                    raise HarnessError("OpenCode did not answer in time. Try another model or a lower effort.")
+                time.sleep(0.05)
+            for thread in threads:
+                thread.join(timeout=2)
+            if failure:
+                raise HarnessError(failure[0])
+            return "".join(output)
         finally:
             if process.poll() is None:
                 process.kill()

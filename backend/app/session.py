@@ -204,6 +204,8 @@ class Session:
             self.transcriber.submit(utterance)
 
     def _on_text(self, utterance: Utterance, text: str) -> None:
+        log.info("heard %s: %.1f s of speech, %d words", utterance.speaker,
+                 utterance.t_end - utterance.t_start, len(text.split()))
         segment, removed = self.buffer.add(utterance.speaker, text, utterance.t_start, utterance.t_end)
         if removed:
             self.emit("transcript.removed", {"ids": removed})

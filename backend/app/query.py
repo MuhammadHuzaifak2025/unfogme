@@ -40,8 +40,12 @@ def card_payload(card: GlanceCard, context: Context) -> dict:
 
 
 def transcript_prompt(segments) -> str:
-    heard = "\n".join(f"[{s.speaker}] {s.text}" for s in segments)
-    return f"Meeting transcript, newest last:\n{heard}\n\nAnswer the latest technical question in it."
+    # No speaker names: in one room a single mic hears everyone, so they would mislead.
+    heard = "\n".join(s.text for s in segments)
+    return (
+        "A conversation between people in a meeting, one utterance per line, newest last. "
+        f"Speakers are not identified:\n{heard}\n\nAnswer the latest technical question in it."
+    )
 
 
 class QueryService:
@@ -85,8 +89,7 @@ class QueryService:
         """Switch connector or model. Cards prepared with the old one are dropped."""
         with self._lock:
             old, self.harness = self.harness, harness
-            if self._current:
-                self._current[1].set()
+            self._stop_current()
         self.clear_topics()
         if old:
             old.close()
@@ -96,7 +99,13 @@ class QueryService:
     def cancel(self, query_id: str) -> None:
         with self._lock:
             if self._current and self._current[0] == query_id:
-                self._current[1].set()
+                self._stop_current()
+
+    def _stop_current(self) -> None:
+        """Cancel without a successor, and say so, or a window would wait for ever. Holds the lock."""
+        if self._current and self._current[0] in self._running and not self._current[1].is_set():
+            self._current[1].set()
+            self.emit("query.error", {"query_id": self._current[0], "code": "cancelled", "message": "Cancelled."})
 
     def cancel_background(self) -> None:
         self._background.set()
@@ -143,6 +152,7 @@ class QueryService:
                 self.emit(kind, {"query_id": query_id, **data})
 
         def fail(code: str, message: str) -> None:
+            log.info("question %s: %s (%s)", query_id[:6], code, message)
             send("query.error", code=code, message=message)
 
         try:
@@ -163,6 +173,9 @@ class QueryService:
             search = CodeSearch(repo, rg)
             generation = self.topics.generation
             context = search.search(question or " ".join(s.text for s in segments))
+            # Counts only: speech, code and answers stay out of the log.
+            log.info("question %s: %s, %d code matches", query_id[:6],
+                     "typed" if question else f"from {len(segments)} heard lines", len(context.hits))
             send(
                 "query.context",
                 terms=context.terms,
@@ -189,6 +202,7 @@ class QueryService:
                 on_answer=lambda answer: send("query.partial", direct_answer=answer),
             )
             payload = card_payload(card, context)
+            log.info("question %s: card in %.1f s", query_id[:6], time.monotonic() - started)
             send("query.card", card=payload, cached=False, stale=False, age_s=0,
                  latency_ms=round((time.monotonic() - started) * 1000))
             if not cancel.is_set():

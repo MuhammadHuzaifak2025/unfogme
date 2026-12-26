@@ -118,7 +118,8 @@ def test_an_empty_question_uses_what_was_heard(repo):
     service.start()
     assert done.wait(10)
     assert "query.card" in events
-    assert "[PEER] how are credits charged" in service.harness.prompts[0]
+    prompt = service.harness.prompts[0]
+    assert "how are credits charged" in prompt and "PEER" not in prompt
 
 
 @needs_rg
@@ -150,3 +151,26 @@ def test_effort_is_passed_to_each_tool():
 def test_opencode_model_list_with_variants():
     output = 'a/one\n{\n  "variants": {\n    "low": {},\n    "high": {}\n  }\n}\nb/two\n{\n  "variants": {}\n}\n'
     assert parse_catalog(output) == {"a/one": ["low", "high"], "b/two": []}
+
+
+@needs_rg
+def test_a_cancelled_question_says_so(repo):
+    class Slow(FakeHarness):
+        def ask(self, prompt, cancel, on_answer=None):
+            cancel.wait(10)
+            raise HarnessError("Cancelled")
+
+    events, asking = [], threading.Event()
+
+    def emit(kind, data):
+        events.append((kind, data.get("code")))
+        if kind == "query.context":
+            asking.set()
+
+    service = QueryService(fake_session(), Slow(), emit)
+    service.set_repo(str(repo))
+    query_id = service.start("how are credits charged?")
+    assert asking.wait(10)
+    service.cancel(query_id)
+    service.cancel(query_id)
+    assert events.count(("query.error", "cancelled")) == 1

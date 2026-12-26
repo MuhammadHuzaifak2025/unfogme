@@ -37,7 +37,7 @@ export function Transcript() {
       {segments.length === 0 && <p className="hint">Nothing heard in the last 90 seconds.</p>}
       {segments.map((segment) => (
         <p key={segment.id} className={segment.speaker}>
-          <b>{segment.speaker === 'YOU' ? 'You' : 'Colleague'}</b> {segment.text}
+          <b>{segment.speaker === 'YOU' ? 'Mic' : 'Call audio'}</b> {segment.text}
         </p>
       ))}
     </section>

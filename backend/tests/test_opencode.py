@@ -2,10 +2,12 @@
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from app.harnesses.base import HarnessError
 from app.harnesses.claude_code import SYSTEM_PROMPT
 from app.harnesses.opencode import OpenCodeAdapter, parse_card, resolve_opencode
 
@@ -28,6 +30,14 @@ def fake_model():
 
         def do_POST(self):
             requests.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            if "OVER-LIMIT" in json.dumps(requests[-1]):
+                body = json.dumps({"error": {"message": "Free usage limit reached. Subscribe to continue."}}).encode()
+                self.send_response(429)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")
             self.end_headers()
@@ -43,15 +53,24 @@ def fake_model():
     server.shutdown()
 
 
-@pytest.mark.skipif(resolve_opencode() is None, reason="OpenCode not installed")
-def test_real_cli_offers_no_tools_and_saves_no_prompt(fake_model, tmp_path, monkeypatch):
-    url, requests = fake_model
+def adapter_for(url, tmp_path, monkeypatch) -> OpenCodeAdapter:
     for name in ("XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name))  # leaves the user's own data alone
     provider = {"npm": "@ai-sdk/openai-compatible", "name": "Fake",
                 "options": {"baseURL": url, "apiKey": "x"}, "models": {"m": {"name": "m"}}}  # fmt: skip
     adapter = OpenCodeAdapter("fake/m", SYSTEM_PROMPT, extra_config={"provider": {"fake": provider}})
     adapter.TIMEOUT = 90
+    return adapter
+
+
+def files_containing(root, text: bytes) -> list:
+    return [p for p in root.rglob("*") if p.is_file() and text in p.read_bytes()]
+
+
+@pytest.mark.skipif(resolve_opencode() is None, reason="OpenCode not installed")
+def test_real_cli_offers_no_tools_and_saves_no_prompt(fake_model, tmp_path, monkeypatch):
+    url, requests = fake_model
+    adapter = adapter_for(url, tmp_path, monkeypatch)
 
     assert adapter.ask("ZEBRA-MARKER question", threading.Event()).topic == "t"
     adapter.close()
@@ -59,5 +78,18 @@ def test_real_cli_offers_no_tools_and_saves_no_prompt(fake_model, tmp_path, monk
     assert len(requests) == 1  # no extra title call
     assert not requests[0].get("tools")
     assert "ZEBRA-MARKER" in json.dumps(requests[0])
-    saved = [p for p in tmp_path.rglob("*") if p.is_file() and b"ZEBRA-MARKER" in p.read_bytes()]
-    assert saved == []
+    assert files_containing(tmp_path, b"ZEBRA-MARKER") == []
+
+
+@pytest.mark.skipif(resolve_opencode() is None, reason="OpenCode not installed")
+def test_a_usage_limit_is_reported_at_once_and_the_prompt_is_not_logged(fake_model, tmp_path, monkeypatch):
+    url, _ = fake_model
+    adapter = adapter_for(url, tmp_path, monkeypatch)
+
+    started = time.monotonic()
+    with pytest.raises(HarnessError, match="Free usage limit reached"):
+        adapter.ask("OVER-LIMIT ZEBRA-MARKER question", threading.Event())
+    adapter.close()
+
+    assert time.monotonic() - started < 30  # not the full timeout
+    assert files_containing(tmp_path, b"ZEBRA-MARKER") == []

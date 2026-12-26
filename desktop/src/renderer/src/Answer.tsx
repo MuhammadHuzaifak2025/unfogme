@@ -24,7 +24,7 @@ export function Answer({ query }: { query: QueryState }) {
     <>
       {query.stage === 'searching' && <p className="hint">Listening back…</p>}
       {query.stage === 'answering' && !partial && (
-        <p className="hint">{shown ? 'Prepared earlier. Updating…' : 'Found code. Asking Claude…'}</p>
+        <p className="hint">{shown ? 'Prepared earlier. Updating…' : 'Found code. Waiting for the model…'}</p>
       )}
       {query.message && <p className="notice bad error">{query.message}</p>}
       {partial && <p className="answer">{partial}</p>}

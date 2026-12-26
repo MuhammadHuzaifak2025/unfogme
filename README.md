@@ -31,17 +31,17 @@ npm run dev
 The app starts the backend itself. Closing the window leaves it in the tray; quit from the tray menu.
 Set `UNFOGME_PYTHON` to use an interpreter other than `backend\.venv`.
 
-Press **Start listening** to capture. The first start downloads the Whisper `base` model (about 150 MB).
+Press **Start listening** to capture. The speech model is chosen on the **Models** page and downloaded the first
+time it is used: `tiny.en` (75 MB), `base.en` (default, 145 MB), `base` (145 MB) or `small.en` (480 MB).
 To see the transcript in a terminal instead: `cd backend; .venv\Scripts\python -m app.listen`.
 
 | Variable | Default | |
 |---|---|---|
-| `UNFOGME_WHISPER_MODEL` | `base` | `tiny`, `base` or `small` |
 | `UNFOGME_LANGUAGE` | `en` | a language code, or `auto` |
 
 ## Ask about your code
 
-Under **Model**, choose a tool and a model. There is no default, and nothing is sent until you choose.
+On the **Models** page, choose a tool, a model and a reasoning effort (low is fastest). There is no default, and nothing is sent until you choose.
 
 | Tool | Status |
 |---|---|

@@ -76,6 +76,24 @@ export interface Settings {
   /** No default: nothing is sent anywhere until the user has chosen both. */
   provider: string | null
   model: string | null
+  /** Reasoning effort; null leaves it to the tool (Claude Code then uses low). */
+  effort: string | null
+  speechModel: SpeechModel
+}
+
+export const SPEECH_MODELS = ['tiny.en', 'base.en', 'base', 'distil-small.en', 'small.en', 'small'] as const
+export type SpeechModel = (typeof SPEECH_MODELS)[number]
+export const DEFAULT_SPEECH_MODEL: SpeechModel = 'base.en'
+
+export interface ModelList {
+  models: string[]
+  efforts: Record<string, string[]>
+}
+
+/** Loudest sample of the last moment, 0 to 1. */
+export interface Levels {
+  you: number
+  peer: number
 }
 
 export interface Connector {
@@ -111,7 +129,8 @@ export interface Bridge {
   session(action: SessionAction): Promise<string | null>
   chooseRepo(): Promise<void>
   connectors(): Promise<Connector[]>
-  models(connectorId: string): Promise<string[]>
+  models(connectorId: string): Promise<ModelList>
+  onLevels(listener: (levels: Levels) => void): () => void
   /** Opens the tool's own sign-in in a terminal. Resolves to an error message, or null. */
   signIn(connectorId: string): Promise<string | null>
   /** Resolves to an error message, or null on success. */

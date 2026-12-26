@@ -11,7 +11,22 @@ from .process import open_console, run
 
 # A leading dash would be read by the CLI as another option.
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]\-]{0,99}")
+CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 CLAUDE_MODELS = ["haiku", "sonnet", "opus", "fable"]  # aliases the CLI resolves to the latest version
+
+
+def parse_catalog(output: str) -> dict[str, list[str]]:
+    """`opencode models --verbose` prints each model name followed by a JSON description."""
+    catalog: dict[str, list[str]] = {}
+    for match in re.finditer(r"^(\S+/\S+)\n(\{.*?^\})", output.replace("\r\n", "\n"), re.DOTALL | re.MULTILINE):
+        if not MODEL_NAME.fullmatch(match[1]):
+            continue
+        try:
+            variants = json.loads(match[2]).get("variants") or {}
+        except ValueError:
+            variants = {}
+        catalog[match[1]] = [v for v in variants if MODEL_NAME.fullmatch(v)]
+    return catalog
 
 
 class Connector:
@@ -29,10 +44,14 @@ class Connector:
     def models(self) -> list[str]:
         return []
 
+    def efforts(self) -> dict[str, list[str]]:
+        """Reasoning effort levels offered by each model."""
+        return {}
+
     def login_args(self) -> list[str] | None:
         return None
 
-    def adapter(self, model: str) -> HarnessAdapter:
+    def adapter(self, model: str, effort: str | None = None) -> HarnessAdapter:
         raise ValueError(f"{self.label} cannot be selected yet")
 
     def describe(self) -> dict:
@@ -69,11 +88,16 @@ class Claude(Connector):
     def models(self):
         return CLAUDE_MODELS
 
+    def efforts(self):
+        return {model: CLAUDE_EFFORTS for model in CLAUDE_MODELS}
+
     def login_args(self):
         return [self.path(), "auth", "login"]
 
-    def adapter(self, model):
-        return ClaudeCodeAdapter(model)
+    def adapter(self, model, effort=None):
+        if effort and effort not in CLAUDE_EFFORTS:
+            raise ValueError("Not an effort level of Claude Code")
+        return ClaudeCodeAdapter(model, effort)
 
 
 class OpenCode(Connector):
@@ -83,22 +107,30 @@ class OpenCode(Connector):
     def path(self):
         return resolve_opencode()
 
+    _catalog: dict[str, list[str]] | None = None
+
+    def catalog(self) -> dict[str, list[str]]:
+        """Every model and its variants. Listing takes seconds, so it is kept until refreshed."""
+        if self._catalog is None and (path := self.path()):
+            self._catalog = parse_catalog(run([path, "models", "--verbose"], timeout=40)) or None
+        return self._catalog or {}
+
     def signed_in(self):
-        count = len(self.models())
+        self._catalog = None  # a refresh: the user may have signed in since
+        count = len(self.catalog())
         return count > 0, f"{count} models available"
 
     def models(self):
-        path = self.path()
-        if not path:
-            return []
-        lines = (line.strip() for line in run([path, "models"], timeout=30).splitlines())
-        return [line for line in lines if "/" in line and MODEL_NAME.fullmatch(line)]
+        return list(self.catalog())
+
+    def efforts(self):
+        return {model: variants for model, variants in self.catalog().items() if variants}
 
     def login_args(self):
         return [self.path(), "providers", "login"]
 
-    def adapter(self, model):
-        return OpenCodeAdapter(model, SYSTEM_PROMPT)
+    def adapter(self, model, effort=None):
+        return OpenCodeAdapter(model, SYSTEM_PROMPT, effort=effort)
 
 
 class Codex(Connector):
@@ -124,7 +156,9 @@ def default_connectors() -> dict[str, Connector]:
     return {c.id: c for c in (Claude(), OpenCode(), Codex(), Antigravity())}
 
 
-def create_adapter(connectors: dict[str, Connector], provider: str, model: str) -> HarnessAdapter:
+def create_adapter(
+    connectors: dict[str, Connector], provider: str, model: str, effort: str | None = None
+) -> HarnessAdapter:
     connector = connectors.get(provider)
     if connector is None:
         raise ValueError("Unknown connector")
@@ -132,4 +166,6 @@ def create_adapter(connectors: dict[str, Connector], provider: str, model: str) 
         raise ValueError(f"{connector.label} is not available")
     if not MODEL_NAME.fullmatch(model):
         raise ValueError("Not a model name")
-    return connector.adapter(model)
+    if effort and not MODEL_NAME.fullmatch(effort):
+        raise ValueError("Not an effort level")
+    return connector.adapter(model, effort)

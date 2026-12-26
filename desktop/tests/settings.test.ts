@@ -30,6 +30,11 @@ describe('settings', () => {
     expect(parseSettings('{"provider":"claude","model":"sonnet"}')).toMatchObject({ provider: 'claude', model: 'sonnet' })
   })
 
+  it('keeps a known speech model only', () => {
+    expect(parseSettings('{"speechModel":"small.en"}').speechModel).toBe('small.en')
+    expect(parseSettings('{"speechModel":"large-v3"}').speechModel).toBe(DEFAULTS.speechModel)
+  })
+
   it('falls back to defaults for anything unusable', () => {
     expect(parseSettings('not json')).toEqual(DEFAULTS)
     expect(parseSettings('{"hotkey":"M","mouseButton":"left","repoPath":"Z:/nope"}')).toEqual(DEFAULTS)

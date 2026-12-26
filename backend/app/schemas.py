@@ -38,6 +38,8 @@ class Config(BaseModel):
     warm_enabled: bool = True
     provider: str | None = None
     model: str | None = None
+    effort: str | None = None
+    speech_model: str | None = None
 
 
 class ConnectorInfo(BaseModel):
@@ -52,6 +54,7 @@ class ConnectorInfo(BaseModel):
 
 class Models(BaseModel):
     models: list[str]
+    efforts: dict[str, list[str]] = {}
 
 
 class QueryRequest(BaseModel):

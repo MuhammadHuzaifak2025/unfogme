@@ -26,24 +26,24 @@ export function Answer({ query }: { query: QueryState }) {
       {query.stage === 'answering' && !partial && (
         <p className="hint">{shown ? 'Prepared earlier. Updating…' : 'Found code. Asking Claude…'}</p>
       )}
-      {query.message && <p className="error">{query.message}</p>}
+      {query.message && <p className="notice bad error">{query.message}</p>}
       {partial && <p className="answer">{partial}</p>}
 
       {card && (
-        <article className={shown.cached ? 'card cached' : 'card'}>
+        <article className={shown.cached ? 'answer-card cached' : 'answer-card'}>
           {shown.stale && <p className="stale">The code has changed since this was prepared.</p>}
           <h2>{card.topic}</h2>
           <p className="answer">{card.direct_answer}</p>
-          <ul>
+          <ul className="refs">
             {card.implemented.map((item) => (
-              <li key={item.ref + item.summary}>
-                <span>✓ {item.summary}</span>
+              <li key={item.ref + item.summary} className="done">
+                <span>{item.summary}</span>
                 <Ref value={item.ref} verified={item.verified} />
               </li>
             ))}
             {card.not_implemented.map((item) => (
-              <li key={item.summary}>
-                <span>✗ {item.summary}</span>
+              <li key={item.summary} className="todo">
+                <span>{item.summary}</span>
               </li>
             ))}
           </ul>
@@ -61,7 +61,7 @@ export function Answer({ query }: { query: QueryState }) {
       )}
 
       {!card && query.hits.length > 0 && (
-        <ul>
+        <ul className="refs">
           {query.hits.map((hit) => (
             <li key={`${hit.path}:${hit.line}`}>
               <span>{hit.symbol ?? 'match'}</span>

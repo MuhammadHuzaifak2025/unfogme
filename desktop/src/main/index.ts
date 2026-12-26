@@ -1,5 +1,5 @@
 import { rgPath } from '@vscode/ripgrep'
-import { BrowserWindow, app, clipboard, dialog, globalShortcut, ipcMain, session, shell } from 'electron'
+import { BrowserWindow, app, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, session, shell } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acceleratorProblem } from '../shared/accelerator'
@@ -30,8 +30,11 @@ function showWindow(): void {
     return
   }
   window = new BrowserWindow({
-    width: 620,
-    height: 640,
+    width: 980,
+    height: 700,
+    minWidth: 760,
+    minHeight: 520,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#101114' : '#f6f7f9',
     title: 'unfogme',
     autoHideMenuBar: true,
     webPreferences: webPreferences()
@@ -80,7 +83,9 @@ function main(): void {
         mouseButton: settings.mouseButton,
         warmEnabled: settings.warmEnabled,
         provider: settings.provider,
-        model: settings.model
+        model: settings.model,
+        effort: settings.effort,
+        speechModel: settings.speechModel
       },
       triggerError: hotkeyError ?? mouseError,
       preparedTopic
@@ -147,15 +152,22 @@ function main(): void {
         settings.warmEnabled = change.warmEnabled
         await backend.configure({ warm_enabled: change.warmEnabled })
       }
-      if (change.provider !== undefined || change.model !== undefined) {
+      if (change.provider !== undefined || change.model !== undefined || change.effort !== undefined) {
         const provider = typeof change.provider === 'string' ? change.provider : settings.provider
-        // A model belongs to one connector, so switching connector clears it.
-        const model = typeof change.model === 'string' ? change.model : provider === settings.provider ? settings.model : null
-        const failure = await backend.configure({ provider, model })
+        // A model belongs to one connector and an effort level to one model, so a switch clears them.
+        const sameProvider = provider === settings.provider
+        const model = typeof change.model === 'string' ? change.model : sameProvider ? settings.model : null
+        const sameModel = sameProvider && model === settings.model
+        const effort = change.effort !== undefined ? change.effort : sameModel ? settings.effort : null
+        const failure = await backend.configure({ provider, model, effort })
         if (failure) return failure
-        settings.provider = provider
-        settings.model = model
+        Object.assign(settings, { provider, model, effort })
         preparedTopic = null
+      }
+      if (change.speechModel !== undefined) {
+        const failure = await backend.configure({ speech_model: change.speechModel })
+        if (failure) return failure
+        settings.speechModel = change.speechModel
       }
       saveSettings(settingsFile, settings)
       publish()
@@ -227,7 +239,9 @@ function main(): void {
           warm_enabled: settings.warmEnabled
         })
         // Fails if the tool was uninstalled since; queries then ask the user to choose again.
-        await backend.configure({ provider: settings.provider, model: settings.model })
+        const { provider, model, effort, speechModel } = settings
+        await backend.configure({ provider, model, effort })
+        await backend.configure({ speech_model: speechModel })
         publish()
       })()
     })
@@ -237,6 +251,7 @@ function main(): void {
       if (final && overlay.visible) overlay.settle()
     })
     backend.on('trigger', () => void trigger())
+    backend.on('levels', (levels) => window?.webContents.send('audio:levels', levels))
     backend.on('warmed', (topic) => {
       preparedTopic = topic
       publish()

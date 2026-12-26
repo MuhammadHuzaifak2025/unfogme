@@ -166,6 +166,12 @@ denies all permissions and tools, uses `OPENCODE_DB=:memory:`, and isolates glob
 
 Codex and Antigravity stay unselectable until they can be shown to run without file access.
 
+### Speech model
+
+Measured on an i5-8265U without a GPU, seconds per sentence: `tiny.en` 0.7, `base.en` 1.4, `small.en` 3.6.
+`base.en` is the default. Words from the repository (imports and definitions) are passed to Whisper as hotwords;
+on noisy synthesised sentences about this repo this cut word errors from 25% to 16%.
+
 ## 7. Desktop app design
 
 ### 7.1 Overlay

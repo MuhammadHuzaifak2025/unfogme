@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .context.code_search import find_rg
+from .context.vocabulary import repo_vocabulary
 from .harnesses.base import HarnessAdapter
 from .harnesses.registry import Connector, create_adapter, default_connectors
 from .hub import EventHub
@@ -27,7 +28,7 @@ from .schemas import (
     Transcript,
 )
 from .session import Session
-from .settings import create_session
+from .settings import DEFAULT_SPEECH_MODEL, SPEECH_MODELS, create_engine, create_session
 from .triggers.mouse import MouseTrigger
 from .warm import WarmLoop
 
@@ -72,7 +73,8 @@ def create_app(
 ) -> FastAPI:
     session = session or create_session()
     connectors = connectors if connectors is not None else default_connectors()
-    selected: dict[str, str | None] = {"provider": None, "model": None}
+    selected: dict[str, str | None] = {"provider": None, "model": None, "effort": None}
+    speech = {"speech_model": DEFAULT_SPEECH_MODEL}
     hub = EventHub()
 
     def event(kind: str, data: dict) -> dict:
@@ -137,6 +139,7 @@ def create_app(
             mouse_button=mouse.button,
             warm_enabled=warm.enabled,
             **selected,
+            **speech,
         )
 
     @app.put("/config", status_code=204)
@@ -144,15 +147,22 @@ def create_app(
         """Changes only the fields that are sent."""
         sent = config.model_fields_set
         try:
-            if sent & {"provider", "model"}:
-                choice = {"provider": config.provider, "model": config.model}
+            if config.speech_model and config.speech_model != speech["speech_model"]:
+                if config.speech_model not in SPEECH_MODELS:
+                    raise ValueError("Unknown speech model")
+                session.set_engine(create_engine(config.speech_model))
+                speech["speech_model"] = config.speech_model
+            if sent & {"provider", "model", "effort"}:
+                choice = {"provider": config.provider, "model": config.model, "effort": config.effort}
                 if choice != selected:
                     complete = config.provider and config.model
-                    adapter = create_adapter(connectors, config.provider, config.model) if complete else None
+                    adapter = create_adapter(connectors, **choice) if complete else None
                     queries.set_harness(adapter)
                     selected.update(choice)
             if config.repo_path:
                 queries.set_repo(config.repo_path)
+                if rg := find_rg():
+                    session.set_vocabulary(repo_vocabulary(queries.repo, rg))
             if "warm_enabled" in sent:
                 warm.enabled = config.warm_enabled
                 if not warm.enabled:
@@ -175,7 +185,8 @@ def create_app(
 
     @app.get("/connectors/{connector_id}/models")
     def list_models(connector_id: str) -> Models:
-        return Models(models=connector(connector_id).models())
+        found = connector(connector_id)
+        return Models(models=found.models(), efforts=found.efforts())
 
     @app.post("/connectors/{connector_id}/login", status_code=204)
     def login(connector_id: str) -> None:

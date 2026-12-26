@@ -1,27 +1,31 @@
 /* The window is sized to the content, and scrolls only if the card is taller than the screen. */
 body {
-  padding: 0;
   overflow: hidden;
   font-size: 13px;
+  background: var(--surface);
 }
 .scroller {
   height: 100vh;
   overflow-y: auto;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
 }
 .overlay {
   padding: 8px 14px 10px;
 }
 .overlay header {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 .overlay header span {
   flex: 1;
-  opacity: 0.6;
+  color: var(--muted);
+  font-weight: 600;
 }
 .overlay header button {
-  padding: 2px 8px;
+  padding: 2px 9px;
+  font-size: 12px;
 }
 .drag {
   -webkit-app-region: drag;
@@ -29,12 +33,13 @@ body {
 .drag button {
   -webkit-app-region: no-drag;
 }
-.overlay .card {
-  padding: 0;
-  border: 0;
+.overlay .answer-card {
+  border-top: 0;
+  margin-top: 6px;
+  padding-top: 0;
 }
 .overlay h2 {
-  margin: 10px 0 4px;
+  margin: 8px 0 4px;
 }
 .overlay ul {
   margin: 8px 0;

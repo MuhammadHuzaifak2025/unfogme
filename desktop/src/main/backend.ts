@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import WebSocket from 'ws'
-import { type Connector, type Health, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent } from '../shared/types'
+import { type Connector, type Health, type Levels, type ModelList, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent } from '../shared/types'
 import { type BackendEvent, applyEvent } from './events'
 import { type Connection, Sidecar, type SidecarOptions } from './sidecar'
 
@@ -16,6 +16,7 @@ export class Backend extends EventEmitter<{
   query: [QueryEvent]
   trigger: []
   warmed: [string]
+  levels: [Levels]
   connected: []
 }> {
   status: BackendStatus = { backend: 'starting', health: null, error: null }
@@ -83,6 +84,8 @@ export class Backend extends EventEmitter<{
     warm_enabled?: boolean
     provider?: string | null
     model?: string | null
+    effort?: string | null
+    speech_model?: string
   }): Promise<string | null> {
     return this.command('PUT', '/config', config)
   }
@@ -91,8 +94,8 @@ export class Backend extends EventEmitter<{
     return this.read<Connector[]>('/connectors', [])
   }
 
-  async models(id: string): Promise<string[]> {
-    return (await this.read(`/connectors/${encodeURIComponent(id)}/models`, { models: [] as string[] })).models
+  models(id: string): Promise<ModelList> {
+    return this.read<ModelList>(`/connectors/${encodeURIComponent(id)}/models`, { models: [], efforts: {} })
   }
 
   signIn(id: string): Promise<string | null> {
@@ -164,6 +167,7 @@ export class Backend extends EventEmitter<{
       const event = JSON.parse(raw.toString()) as BackendEvent
       if (event.type.startsWith('transcript.')) this.emit('transcript', event as TranscriptEvent)
       else if (event.type === 'query.trigger') this.emit('trigger')
+      else if (event.type === 'audio.level') this.emit('levels', event.data)
       else if (event.type === 'topic.warmed') this.emit('warmed', event.data.topic)
       else if (event.type.startsWith('query.')) this.emit('query', event as QueryEvent)
       else if (this.status.health) this.update({ health: applyEvent(this.status.health, event) })

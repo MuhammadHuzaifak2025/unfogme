@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { acceleratorProblem } from '../shared/accelerator'
-import type { Settings } from '../shared/types'
+import { DEFAULT_SPEECH_MODEL, SPEECH_MODELS, type Settings, type SpeechModel } from '../shared/types'
 
 export const DEFAULTS: Settings = {
   repoPath: null,
@@ -8,7 +8,9 @@ export const DEFAULTS: Settings = {
   mouseButton: null,
   warmEnabled: true,
   provider: null,
-  model: null
+  model: null,
+  effort: null,
+  speechModel: DEFAULT_SPEECH_MODEL
 }
 
 export type Saved = Settings & { overlayPosition?: { x: number; y: number } }
@@ -29,6 +31,10 @@ export function parseSettings(json: string): Saved {
     warmEnabled: raw.warmEnabled !== false,
     provider: typeof raw.provider === 'string' ? raw.provider : null,
     model: typeof raw.provider === 'string' && typeof raw.model === 'string' ? raw.model : null,
+    effort: typeof raw.effort === 'string' ? raw.effort : null,
+    speechModel: SPEECH_MODELS.includes(raw.speechModel as SpeechModel)
+      ? (raw.speechModel as SpeechModel)
+      : DEFAULT_SPEECH_MODEL,
     ...(typeof position?.x === 'number' &&
       typeof position.y === 'number' && { overlayPosition: { x: position.x, y: position.y } })
   }

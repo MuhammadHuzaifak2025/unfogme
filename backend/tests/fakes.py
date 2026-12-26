@@ -92,5 +92,9 @@ class FakeConnector(Connector):
     def models(self):
         return ["small", "large"]
 
-    def adapter(self, model):
+    def efforts(self):
+        return {"small": ["low", "high"]}
+
+    def adapter(self, model, effort=None):
+        self.effort = effort
         return self.harness

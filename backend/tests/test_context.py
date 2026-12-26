@@ -4,6 +4,7 @@ import pytest
 
 from app.context.code_search import CodeSearch, extract_terms, find_rg
 from app.context.redact import is_denied, redact
+from app.context.vocabulary import repo_vocabulary
 
 rg = find_rg()
 needs_rg = pytest.mark.skipif(rg is None, reason="ripgrep not available")
@@ -46,7 +47,7 @@ def test_nothing_found(repo):
 @needs_rg
 def test_git_changes_are_included_and_repo_config_cannot_run_programs(repo, tmp_path):
     def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=repo, check=True,
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args], cwd=repo, check=True,
                        capture_output=True, stdin=subprocess.DEVNULL)  # fmt: skip
 
     git("init")
@@ -61,3 +62,13 @@ def test_git_changes_are_included_and_repo_config_cannot_run_programs(repo, tmp_
     context = CodeSearch(repo, rg).search("credits")
     assert "add credit charging" in context.git and "/ 500" in context.git
     assert not marker.exists()
+
+
+@needs_rg
+def test_vocabulary_has_the_repo_words_and_no_secrets(repo):
+    (repo / "api.py").write_text("import stripe\nimport os\n\nclass WebhookHandler:\n    pass\n", encoding="utf-8")
+    (repo / "credentials.py").write_text("class TopSecretThing:\n    pass\n", encoding="utf-8")
+    words = repo_vocabulary(repo, rg).split(", ")
+    assert {"stripe", "Webhook Handler", "charge"} <= set(words)
+    assert "os" not in words and "Top Secret Thing" not in words
+    assert len(", ".join(words)) <= 300

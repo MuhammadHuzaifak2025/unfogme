@@ -15,6 +15,7 @@ class WhisperEngine:
     def __init__(self, model: str, language: str | None) -> None:
         self.model_name = model
         self.language = language
+        self.hotwords: str | None = None  # technical words from the user's repository
         self._model = None
 
     def load(self) -> None:
@@ -35,6 +36,7 @@ class WhisperEngine:
             beam_size=1,
             condition_on_previous_text=False,
             without_timestamps=True,
+            hotwords=self.hotwords or None,
         )
         # Drop the phrases Whisper tends to invent for noise.
         return " ".join(

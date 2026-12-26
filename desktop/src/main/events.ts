@@ -1,8 +1,9 @@
-import type { AppState, Component, Health, QueryEvent, TranscriptEvent } from '../shared/types'
+import type { AppState, Component, Health, Levels, QueryEvent, TranscriptEvent } from '../shared/types'
 
 export type BackendEvent =
   | TranscriptEvent
   | QueryEvent
+  | { type: 'audio.level'; data: Levels }
   | { type: 'query.trigger'; data: Record<string, never> }
   | { type: 'topic.warmed'; data: { topic: string; files: string[] } }
   | { type: 'state'; data: { state: AppState } }

@@ -7,6 +7,8 @@ import pytest
 from app.context.code_search import find_rg
 from app.harnesses.base import HarnessError
 from app.harnesses.claude_code import ClaudeCodeAdapter
+from app.harnesses.opencode import OpenCodeAdapter
+from app.harnesses.registry import parse_catalog
 from app.query import QueryService
 from tests.fakes import FakeHarness, fake_session
 
@@ -133,3 +135,18 @@ def test_without_a_model_the_code_is_shown_but_nothing_is_sent(repo):
     service.start("how do we calculate credits?")
     assert done.wait(10)
     assert events["query.error"]["code"] == "no_model" and events["query.context"]["hits"]
+
+
+def test_effort_is_passed_to_each_tool():
+    command = ClaudeCodeAdapter("sonnet", "high").command("claude")
+    assert command[command.index("--effort") + 1] == "high"
+    assert ClaudeCodeAdapter("sonnet", "high").TIMEOUT > ClaudeCodeAdapter("sonnet").TIMEOUT
+
+    assert "--variant" not in OpenCodeAdapter("a/b", "p").command("opencode")
+    command = OpenCodeAdapter("a/b", "p", effort="max").command("opencode")
+    assert command[command.index("--variant") + 1] == "max"
+
+
+def test_opencode_model_list_with_variants():
+    output = 'a/one\n{\n  "variants": {\n    "low": {},\n    "high": {}\n  }\n}\nb/two\n{\n  "variants": {}\n}\n'
+    assert parse_catalog(output) == {"a/one": ["low", "high"], "b/two": []}

@@ -58,7 +58,8 @@ def test_session_controls_and_transcript(client):
 def test_nothing_is_selected_until_the_user_chooses(client):
     assert client.get("/config", headers=AUTH).json()["provider"] is None
     assert [c["id"] for c in client.get("/connectors", headers=AUTH).json()] == ["fake"]
-    assert client.get("/connectors/fake/models", headers=AUTH).json() == {"models": ["small", "large"]}
+    listed = client.get("/connectors/fake/models", headers=AUTH).json()
+    assert listed == {"models": ["small", "large"], "efforts": {"small": ["low", "high"]}}
 
     choose = lambda **body: client.put("/config", headers=AUTH, json=body).status_code
     assert choose(provider="nope", model="small") == 422
@@ -68,3 +69,12 @@ def test_nothing_is_selected_until_the_user_chooses(client):
     assert choose(provider="fake", model="small") == 204
     config = client.get("/config", headers=AUTH).json()
     assert (config["provider"], config["model"]) == ("fake", "small")
+
+
+def test_effort_and_speech_model_can_be_chosen(client):
+    put = lambda **body: client.put("/config", headers=AUTH, json=body).status_code
+    assert put(provider="fake", model="small", effort="high") == 204
+    assert put(speech_model="small.en") == 204
+    assert put(speech_model="large-v3") == 422  # too slow to offer
+    config = client.get("/config", headers=AUTH).json()
+    assert (config["effort"], config["speech_model"], config["model"]) == ("high", "small.en", "small")

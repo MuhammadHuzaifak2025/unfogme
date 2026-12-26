@@ -16,10 +16,10 @@ export function Ask({ repoPath }: { repoPath: string | null }) {
   }
 
   return (
-    <section>
-      <p className="row">
-        <span className="grow">{repoPath ?? 'No repository chosen'}</span>
-        <button onClick={() => void window.unfogme.chooseRepo()}>{repoPath ? 'Change' : 'Choose repository'}</button>
+    <>
+      <p className="repo">
+        <span title={repoPath ?? undefined}>{repoPath ?? 'No repository chosen'}</span>
+        <button className="small" onClick={() => void window.unfogme.chooseRepo()}>{repoPath ? 'Change' : 'Choose repository'}</button>
       </p>
       <form onSubmit={(event) => void submit(event)}>
         <input
@@ -29,9 +29,11 @@ export function Ask({ repoPath }: { repoPath: string | null }) {
           placeholder="Type a question, or leave empty to use what was just said"
           aria-label="Question"
         />
-        <button disabled={!repoPath}>Ask</button>
+        <button className="primary" disabled={!repoPath}>
+          Ask
+        </button>
       </form>
       <Answer query={query} />
-    </section>
+    </>
   )
 }

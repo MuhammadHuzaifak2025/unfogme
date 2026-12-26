@@ -45,8 +45,13 @@ def parse_card(output: str) -> GlanceCard:
 class OpenCodeAdapter(HarnessAdapter):
     TIMEOUT = 30.0
 
-    def __init__(self, model: str, system_prompt: str, extra_config: dict | None = None) -> None:
+    def __init__(
+        self, model: str, system_prompt: str, extra_config: dict | None = None, effort: str | None = None
+    ) -> None:
         self.model = model
+        self.effort = effort  # an OpenCode "variant"; None leaves it to the tool
+        if effort not in (None, "minimal", "low"):
+            self.TIMEOUT = 90.0
         self.system_prompt = system_prompt
         self.extra_config = extra_config or {}
         self._dir: tempfile.TemporaryDirectory | None = None
@@ -83,7 +88,8 @@ class OpenCodeAdapter(HarnessAdapter):
         }
 
     def command(self, executable: str) -> list[str]:
-        return [executable, "run", "--pure", "--agent", AGENT, "--model", self.model, "--format", "json"]
+        args = [executable, "run", "--pure", "--agent", AGENT, "--model", self.model, "--format", "json"]
+        return [*args, "--variant", self.effort] if self.effort else args
 
     def ask(
         self, prompt: str, cancel: threading.Event, on_answer: Callable[[str], None] | None = None

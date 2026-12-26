@@ -117,10 +117,13 @@ class ClaudeCodeAdapter(HarnessAdapter):
     A fresh process means no earlier question or code can leak into an answer.
     """
 
-    TIMEOUT = 12.0
+    # More effort means more thinking before the card, so allow longer.
+    TIMEOUTS = {"low": 12.0, "medium": 25.0, "high": 45.0, "xhigh": 90.0, "max": 150.0}
 
-    def __init__(self, model: str) -> None:
+    def __init__(self, model: str, effort: str | None = None) -> None:
         self.model = model
+        self.effort = effort or "low"
+        self.TIMEOUT = self.TIMEOUTS[self.effort]
         self._spare: _Process | None = None
         self._lock = threading.Lock()
         self._cwd: tempfile.TemporaryDirectory | None = None
@@ -132,7 +135,7 @@ class ClaudeCodeAdapter(HarnessAdapter):
         return [
             executable, "-p",
             "--model", self.model,
-            "--effort", "low",  # the default can think for seconds; the card has about 4
+            "--effort", self.effort,
             "--tools", "",  # nothing to read, write or run
             "--strict-mcp-config",
             "--safe-mode",  # no hooks, plugins or CLAUDE.md

@@ -14,6 +14,7 @@ from .schemas import AppState, Component
 log = logging.getLogger(__name__)
 
 DROP_WARNING_SECONDS = 30
+LEVEL_EVERY = 0.2
 
 
 class Session:
@@ -28,6 +29,7 @@ class Session:
         self.vad_factory = vad_factory
         self.emit = emit
         self.buffer = RingBuffer()
+        self.hotwords = ""
         self.on_clear: Callable[[], None] = lambda: None
         self.transcriber = Transcriber(engine, self._on_text, self._on_model, self._on_drop)
         self.audio = Component(status="idle")
@@ -54,6 +56,21 @@ class Session:
 
     def stt(self) -> Component:
         return Component(status=self.transcriber.status, detail=self.transcriber.error)
+
+    def set_vocabulary(self, words: str) -> None:
+        self.hotwords = words
+        self.transcriber.engine.hotwords = words
+
+    def set_engine(self, engine) -> None:
+        """Switch speech model. It loads at once if a session is under way."""
+        with self._lock:
+            engine.hotwords = self.hotwords
+            old, self.transcriber = self.transcriber, Transcriber(engine, self._on_text, self._on_model, self._on_drop)
+            old.discard()
+            old.close()
+            self._on_model("not_loaded", None)
+            if self._mode != "idle":
+                self.transcriber.start()
 
     def start(self) -> None:
         """Start or resume. Raises RuntimeError if no device can be opened."""
@@ -132,6 +149,8 @@ class Session:
         opened.set()
         segmenters = {speaker: Segmenter(speaker, self.vad_factory()) for speaker in (YOU, PEER)}
         self._flush.clear()
+        levels = dict.fromkeys((YOU, PEER), 0.0)
+        reported = time.monotonic()
         try:
             while not stop.is_set():
                 if self._flush.is_set():
@@ -140,6 +159,13 @@ class Session:
                         segmenter.reset()
                 for chunk in self.capture.read(timeout=0.1):
                     self._submit(segmenters[chunk.speaker].feed(chunk.audio, chunk.time))
+                    if len(chunk.audio):
+                        levels[chunk.speaker] = max(levels[chunk.speaker], float(abs(chunk.audio).max()))
+                if time.monotonic() - reported >= LEVEL_EVERY:
+                    # Lets the user see that each side is being heard.
+                    self.emit("audio.level", {"you": levels[YOU], "peer": levels[PEER]})
+                    levels = dict.fromkeys(levels, 0.0)
+                    reported = time.monotonic()
                 for segmenter in segmenters.values():
                     self._submit(segmenter.tick(time.time()))
                 if self._cut.is_set():

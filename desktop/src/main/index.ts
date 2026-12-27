@@ -3,14 +3,22 @@ import { BrowserWindow, app, clipboard, dialog, globalShortcut, ipcMain, nativeT
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acceleratorProblem } from '../shared/accelerator'
-import { SESSION_ACTIONS, type SessionAction, type Settings, type Status } from '../shared/types'
+import {
+  HOTKEYS,
+  SESSION_ACTIONS,
+  type HotkeySetting,
+  type SessionAction,
+  type Settings,
+  type Status
+} from '../shared/types'
 import { Backend } from './backend'
 import { Overlay } from './overlay'
 import { editorUrl } from './refs'
 import { loadSettings, saveSettings } from './settings'
+import { shareCard } from './share'
 import type { SidecarOptions } from './sidecar'
 import { createTray } from './tray'
-import { load, webPreferences } from './window-options'
+import { APP_ICON, load, webPreferences } from './window-options'
 
 let window: BrowserWindow | null = null
 let quitting = false
@@ -36,6 +44,7 @@ function showWindow(): void {
     minHeight: 520,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#101114' : '#f6f7f9',
     title: 'unfogme',
+    icon: APP_ICON,
     autoHideMenuBar: true,
     webPreferences: webPreferences()
   })
@@ -70,7 +79,7 @@ function main(): void {
     let consented = existsSync(consentFile)
     const settingsFile = join(app.getPath('userData'), 'settings.json')
     const settings = loadSettings(settingsFile)
-    let hotkeyError: string | null = null
+    const hotkeyErrors = new Map<HotkeySetting, string>()
     let mouseError: string | null = null
     let preparedTopic: string | null = null
 
@@ -80,6 +89,8 @@ function main(): void {
       settings: {
         repoPath: settings.repoPath,
         hotkey: settings.hotkey,
+        recordHotkey: settings.recordHotkey,
+        stopHotkey: settings.stopHotkey,
         mouseButton: settings.mouseButton,
         warmEnabled: settings.warmEnabled,
         provider: settings.provider,
@@ -87,7 +98,7 @@ function main(): void {
         effort: settings.effort,
         speechModel: settings.speechModel
       },
-      triggerError: hotkeyError ?? mouseError,
+      triggerError: [...hotkeyErrors.values()][0] ?? mouseError,
       preparedTopic
     })
 
@@ -123,24 +134,52 @@ function main(): void {
       }
     }
 
-    /** Keeps the previous shortcut if the new one cannot be registered. */
-    const registerHotkey = (accelerator: string): string | null => {
+    const toggleListening = (): void => {
+      const state = backend.status.health?.state
+      void runSession(state === 'listening' || state === 'degraded' ? 'pause' : 'start')
+    }
+
+    const shortcutActions: Record<HotkeySetting, () => void> = {
+      hotkey: () => void trigger(),
+      recordHotkey: toggleListening,
+      stopHotkey: () => void runSession('stop')
+    }
+
+    const registerHotkey = (name: HotkeySetting, accelerator: string): string | null => {
       const problem = acceleratorProblem(accelerator)
       if (problem) return problem
-      if (globalShortcut.isRegistered(accelerator)) return null
-      if (!globalShortcut.register(accelerator, () => void trigger())) {
+      // globalShortcut would report success and keep only the first action.
+      if (HOTKEYS.some((other) => other !== name && settings[other] === accelerator)) {
+        return `${accelerator} is already used by another shortcut`
+      }
+      if (!globalShortcut.register(accelerator, shortcutActions[name])) {
         return `${accelerator} is in use by another program`
       }
       return null
     }
 
-    const updateSettings = async (change: Partial<Settings>): Promise<string | null> => {
-      if (typeof change.hotkey === 'string' && change.hotkey !== settings.hotkey) {
-        const failure = registerHotkey(change.hotkey)
+    /** Keeps the previous shortcut if the new one cannot be registered. */
+    const changeHotkey = (name: HotkeySetting, accelerator: string | null): string | null => {
+      const previous = settings[name]
+      if (accelerator === previous && !hotkeyErrors.has(name)) return null
+      if (accelerator !== null) {
+        const failure = registerHotkey(name, accelerator)
         if (failure) return failure
-        globalShortcut.unregister(settings.hotkey)
-        settings.hotkey = change.hotkey
-        hotkeyError = null
+      }
+      if (previous && previous !== accelerator) globalShortcut.unregister(previous)
+      if (name !== 'hotkey') settings[name] = accelerator
+      else if (accelerator) settings.hotkey = accelerator
+      hotkeyErrors.delete(name)
+      return null
+    }
+
+    const updateSettings = async (change: Partial<Settings>): Promise<string | null> => {
+      for (const name of HOTKEYS) {
+        const accelerator = change[name]
+        // Only the two recording shortcuts can be turned off.
+        if (typeof accelerator !== 'string' && !(accelerator === null && name !== 'hotkey')) continue
+        const failure = changeHotkey(name, accelerator)
+        if (failure) return failure
       }
       if (change.mouseButton === null || change.mouseButton === 'x1' || change.mouseButton === 'x2') {
         const failure = await backend.configure({ mouse_button: change.mouseButton })
@@ -211,7 +250,6 @@ function main(): void {
     })
     ipcMain.handle('connectors:list', () => backend.connectors())
     ipcMain.handle('connectors:models', (_event, id: unknown) => backend.models(String(id)))
-    ipcMain.handle('connectors:sign-in', (_event, id: unknown) => backend.signIn(String(id)))
     ipcMain.handle('settings:update', (_event, change: Partial<Settings>) => updateSettings(change ?? {}))
     ipcMain.handle('query:ask', (_event, question: unknown) =>
       backend.ask(typeof question === 'string' ? question.slice(0, 500) : '')
@@ -221,6 +259,13 @@ function main(): void {
       const url = settings.repoPath && typeof ref === 'string' ? editorUrl(settings.repoPath, ref) : null
       if (url) await shell.openExternal(url)
     })
+    ipcMain.handle('query:share', (_event, queryId: unknown) =>
+      shareCard(
+        queryId,
+        (id) => backend.share(id),
+        (path) => shell.showItemInFolder(path)
+      )
+    )
     ipcMain.handle('clipboard:write', (_event, text: unknown) => {
       if (typeof text === 'string') clipboard.writeText(text.slice(0, 2_000))
     })
@@ -260,7 +305,11 @@ function main(): void {
     backend.on('transcript', (event) => window?.webContents.send('transcript:event', event))
     app.on('will-quit', () => globalShortcut.unregisterAll())
 
-    hotkeyError = registerHotkey(settings.hotkey)
+    for (const name of HOTKEYS) {
+      const accelerator = settings[name]
+      const failure = accelerator && registerHotkey(name, accelerator)
+      if (failure) hotkeyErrors.set(name, failure)
+    }
     updateTray(status())
     showWindow()
     void backend.start()

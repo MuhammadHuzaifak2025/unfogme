@@ -141,13 +141,8 @@ aside {
   padding: 0 6px;
 }
 .logo {
-  display: grid;
-  place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
 }
 aside nav {
   display: flex;
@@ -391,6 +386,12 @@ button.link:hover:not(:disabled) {
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--accent-soft);
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .diagram svg {
   max-width: 100%;

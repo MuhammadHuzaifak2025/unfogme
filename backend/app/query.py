@@ -1,32 +1,31 @@
 """One question from start to card. A new question cancels the one in flight."""
 
 import logging
-import re
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 
-from .context.code_search import CodeSearch, Context, find_rg
+from .context.code_search import CodeSearch, Context, SearchTimeout, find_hit, find_rg
 from .context.redact import redact
 from .context.topics import TopicCache
 from .harnesses.base import GlanceCard, HarnessAdapter, HarnessError
 from .session import Session
+from .share import Answered, save
 
 log = logging.getLogger(__name__)
 
 TRANSCRIPT_SECONDS = 90
+SHAREABLE = 16  # cards kept in memory so they can be shared
 
 
 def verified_refs(card: GlanceCard, context: Context) -> list[dict]:
     """A ref is trusted only if that line was actually shown to the model."""
     items = []
     for item in card.implemented[:4]:
-        match = re.fullmatch(r"(.+?):(\d+)(?:-\d+)?", item.ref.strip())
-        ok = bool(match) and any(
-            h.path == match[1].replace("\\", "/") and h.start <= int(match[2]) <= h.end for h in context.hits
-        )
+        ok = find_hit(item.ref, context.hits) is not None
         items.append({"summary": item.summary, "ref": item.ref.strip(), "verified": ok})
     return items
 
@@ -56,6 +55,8 @@ class QueryService:
         self.harness = harness
         self.emit = emit
         self.repo: Path | None = None
+        self.model: str | None = None  # how the current harness is named in a shared card
+        self._answered: OrderedDict[str, Answered] = OrderedDict()
         self._lock = threading.Lock()
         self._current: tuple[str, threading.Event] | None = None
         self._running: set[str] = set()
@@ -85,10 +86,26 @@ class QueryService:
         threading.Thread(target=self._run, args=(query_id, question, cancel), name="query", daemon=True).start()
         return query_id
 
-    def set_harness(self, harness: HarnessAdapter | None) -> None:
+    def share(self, query_id: str, destination: str | None = None) -> Path:
+        """Writes the card of that question to a Markdown file and returns where."""
+        with self._lock:
+            answered = self._answered.get(query_id)
+        if answered is None:
+            raise ValueError("That card is no longer available. Ask again, then share.")
+        return save(answered, destination)
+
+    def _remember(self, query_id: str, answered: Answered) -> None:
+        with self._lock:
+            self._answered[query_id] = answered
+            self._answered.move_to_end(query_id)
+            while len(self._answered) > SHAREABLE:
+                self._answered.popitem(last=False)
+
+    def set_harness(self, harness: HarnessAdapter | None, model: str | None = None) -> None:
         """Switch connector or model. Cards prepared with the old one are dropped."""
         with self._lock:
             old, self.harness = self.harness, harness
+            self.model = model
             self._stop_current()
         self.clear_topics()
         if old:
@@ -185,13 +202,16 @@ class QueryService:
                 return fail("no_match", "No code in the repository matched.")
 
             head = search.head()
+            typed = question or None
             # A prepared card answers the topic, not necessarily this question, so a fresh one follows.
             if found := self.topics.match(repo, context, head):
                 entry, stale = found
+                self._remember(query_id, Answered(typed, entry.card, entry.context, repo, entry.head, self.model,
+                                                  entry.warmed_at, prepared=True, stale=stale))
                 send("query.card", card=entry.card, cached=True, stale=stale,
                      age_s=round(time.time() - entry.warmed_at), latency_ms=round((time.monotonic() - started) * 1000))
 
-            harness = self.harness
+            harness, model = self.harness, self.model
             if harness is None:
                 return fail("no_model", "Choose a connector and a model in Settings.")
 
@@ -203,10 +223,14 @@ class QueryService:
             )
             payload = card_payload(card, context)
             log.info("question %s: card in %.1f s", query_id[:6], time.monotonic() - started)
+            if not cancel.is_set():  # before the event, so the card can be shared as soon as it is seen
+                self._remember(query_id, Answered(typed, payload, context, repo, head, model, time.time()))
             send("query.card", card=payload, cached=False, stale=False, age_s=0,
                  latency_ms=round((time.monotonic() - started) * 1000))
             if not cancel.is_set():
                 self.topics.put(repo, context, payload, head, generation)
+        except SearchTimeout as error:
+            fail("search_timeout", f"{error}. There may be matches: choose a smaller folder and ask again.")
         except HarnessError as error:
             fail("harness", str(error))
         except Exception:

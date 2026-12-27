@@ -18,10 +18,10 @@ const bridge: Bridge = {
   connectors: () => ipcRenderer.invoke('connectors:list'),
   models: (id) => ipcRenderer.invoke('connectors:models', id),
   onLevels: (listener) => subscribe('audio:levels', listener),
-  signIn: (id) => ipcRenderer.invoke('connectors:sign-in', id),
   ask: (question) => ipcRenderer.invoke('query:ask', question),
   onQuery: (listener) => subscribe('query:event', listener),
   openRef: (ref) => ipcRenderer.invoke('ref:open', ref),
+  share: (queryId) => ipcRenderer.invoke('query:share', queryId),
   updateSettings: (change) => ipcRenderer.invoke('settings:update', change),
   copy: (text) => ipcRenderer.invoke('clipboard:write', text),
   overlay: {

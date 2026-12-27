@@ -5,6 +5,7 @@ import time
 import pytest
 
 from app.context.code_search import find_rg
+from app.harnesses.claude_code import claude_env
 from app.harnesses.base import HarnessError
 from app.harnesses.claude_code import ClaudeCodeAdapter
 from app.harnesses.opencode import OpenCodeAdapter
@@ -174,3 +175,11 @@ def test_a_cancelled_question_says_so(repo):
     service.cancel(query_id)
     service.cancel(query_id)
     assert events.count(("query.error", "cancelled")) == 1
+
+
+def test_claude_does_not_get_an_api_key_unless_asked(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
+    monkeypatch.delenv("UNFOGME_USE_API_KEY", raising=False)
+    assert "ANTHROPIC_API_KEY" not in claude_env()
+    monkeypatch.setenv("UNFOGME_USE_API_KEY", "1")
+    assert claude_env()["ANTHROPIC_API_KEY"] == "key"

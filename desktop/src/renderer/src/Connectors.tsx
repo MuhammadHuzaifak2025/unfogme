@@ -4,7 +4,7 @@ import type { Connector, ModelList, Status } from '../../shared/types'
 function state(connector: Connector): string {
   if (!connector.installed) return 'not installed'
   if (!connector.supported) return 'not supported yet'
-  if (connector.signed_in === false) return 'not signed in'
+  if (connector.signed_in === false) return 'not signed in · sign in with the tool itself'
   return [connector.signed_in ? 'signed in' : 'installed', connector.detail].filter(Boolean).join(' · ')
 }
 
@@ -61,15 +61,6 @@ export function Connectors({ status }: { status: Status }) {
               </label>
               <span className="tag">{state(connector)}</span>
               <small>{connector.note}</small>
-              {usable && (
-                <button
-                  className="small"
-                  onClick={async () => setFailure(await window.unfogme.signIn(connector.id))}
-                  title="Opens the tool's own sign-in in a terminal"
-                >
-                  {connector.signed_in ? 'Change account' : 'Sign in'}
-                </button>
-              )}
             </div>
           )
         })}

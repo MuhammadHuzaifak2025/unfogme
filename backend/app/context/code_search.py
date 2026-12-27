@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +43,9 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def find_rg() -> str | None:
     if configured := os.environ.get("UNFOGME_RG"):
         return configured if Path(configured).is_file() else None
+    # unfogme.exe carries its own copy.
+    if getattr(sys, "frozen", False) and (bundled := Path(sys._MEIPASS) / "rg.exe").is_file():
+        return str(bundled)
     if found := shutil.which("rg"):
         return found
     # The desktop app's npm dependency, for running the backend on its own.
@@ -84,6 +88,7 @@ class Context:
     terms: list[str]
     hits: list[Hit] = field(default_factory=list)
     git: str = ""
+    uncommitted: set[str] = field(default_factory=set)  # hit files that differ from HEAD
 
     def prompt(self) -> str:
         parts = []
@@ -95,10 +100,26 @@ class Context:
         return "\n\n".join(parts)
 
 
+def find_hit(ref: str, hits: list[Hit]) -> Hit | None:
+    """The block containing the line that a "path:line" or "path:line-line" ref points at."""
+    match = re.fullmatch(r"(.+?):(\d+)(?:-\d+)?", ref.strip())
+    if not match:
+        return None
+    path, line = match[1].replace("\\", "/"), int(match[2])
+    return next((h for h in hits if h.path == path and h.start <= line <= h.end), None)
+
+
+class SearchTimeout(Exception):
+    """Searching took too long, which is not the same as finding nothing."""
+
+
 class CodeSearch:
+    TIMEOUT = 5.0
+
     def __init__(self, repo: Path, rg: str) -> None:
         self.repo = repo.resolve()
         self.rg = rg
+        self._env: dict[str, str] | None = None
 
     def search(self, question: str) -> Context:
         terms = extract_terms(question)
@@ -157,6 +178,7 @@ class CodeSearch:
             per_file[hit.path] += 1
             size += len(hit.snippet)
 
+        context.uncommitted = changed & {h.path for h in context.hits}
         context.git = self._git_summary([h.path for h in context.hits], changed)
         return context
 
@@ -191,15 +213,44 @@ class CodeSearch:
         return matches
 
     def _git(self, *args: str) -> str:
-        # Read-only, and the repo's own config must not be able to run programs.
-        return self._run(
-            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
-             "-c", "core.quotepath=false", *args]
-        )  # fmt: skip
+        # Read-only, and the repo's own config must not be able to run programs. Git is optional
+        # context, so a slow one is left out instead of failing the search.
+        try:
+            if self._env is None:
+                self._env = self._git_env()
+            return self._run(
+                ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
+                 "-c", "core.quotepath=false", "-c", "log.showSignature=false", *args],
+                self._env,
+            )  # fmt: skip
+        except SearchTimeout:
+            return ""
+
+    def _git_env(self) -> dict[str, str]:
+        """Switch off every filter the config defines: `git diff` would run it on changed files.
+
+        Passed as environment variables, because `-c name=value` breaks on a filter name with "=" in it.
+        """
+        env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}  # a partial clone must not start a fetch
+        keys = self._run(
+            ["git", "config", "-z", "--name-only", "--get-regexp", r"^filter\..*\.(clean|smudge|process|required)$"]
+        ).split("\0")
+        drivers = {key.rsplit(".", 1)[0] for key in keys if key}
+        first = int(env.get("GIT_CONFIG_COUNT") or 0)
+        overrides = [
+            (f"{driver}.{name}", "false" if name == "required" else "")
+            for driver in sorted(drivers)
+            for name in ("clean", "smudge", "process", "required")
+        ]
+        for number, (key, value) in enumerate(overrides, first):
+            env[f"GIT_CONFIG_KEY_{number}"] = key
+            env[f"GIT_CONFIG_VALUE_{number}"] = value
+        env["GIT_CONFIG_COUNT"] = str(first + len(overrides))
+        return env
 
     def _git_activity(self) -> tuple[set[str], set[str]]:
         recent = set(self._git("log", "-n", "10", "--name-only", "--relative", "--pretty=format:").split("\n"))
-        changed = set(self._git("diff", "--name-only", "--relative", "HEAD").split("\n"))
+        changed = set(self._git("diff", "--name-only", "--relative", "--ignore-submodules=all", "HEAD").split("\n"))
         changed |= set(self._git("ls-files", "--others", "--exclude-standard").split("\n"))
         return recent - {""}, changed - {""}
 
@@ -211,7 +262,9 @@ class CodeSearch:
         if not paths:
             return ""
         log = self._git("log", "-n", "5", "--pretty=format:%h %ad %s", "--date=short", "--", *paths)
-        diff = self._git("diff", "--no-ext-diff", "--no-textconv", "--relative", "HEAD", "--", *paths)
+        diff = self._git(
+            "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--relative", "HEAD", "--", *paths
+        )
         parts = []
         if log:
             parts.append(f"Recent commits touching these files:\n{log}")
@@ -219,12 +272,15 @@ class CodeSearch:
             parts.append(f"Uncommitted changes:\n{diff[:MAX_DIFF_CHARS]}")
         return redact("\n\n".join(parts))
 
-    def _run(self, args: list[str]) -> str:
+    def _run(self, args: list[str], env: dict[str, str] | None = None) -> str:
         try:
             done = subprocess.run(
-                args, cwd=self.repo, capture_output=True, stdin=subprocess.DEVNULL, timeout=5, creationflags=_NO_WINDOW
-            )
-        except (OSError, subprocess.TimeoutExpired):
+                args, cwd=self.repo, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=self.TIMEOUT,
+                creationflags=_NO_WINDOW,
+            )  # fmt: skip
+        except subprocess.TimeoutExpired as error:
+            raise SearchTimeout(f"Searching the repository took longer than {self.TIMEOUT:.0f} s") from error
+        except OSError:
             return ""
         # A non-zero exit means "no match" for rg and "not a repo" or "no commits" for git.
         return done.stdout.decode("utf-8", errors="replace")

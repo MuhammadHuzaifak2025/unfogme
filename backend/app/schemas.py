@@ -35,7 +35,7 @@ class TranscriptSegment(BaseModel):
 class Config(BaseModel):
     repo_path: str | None = None
     mouse_button: Literal["x1", "x2"] | None = None
-    warm_enabled: bool = True
+    warm_enabled: bool = False
     provider: str | None = None
     model: str | None = None
     effort: str | None = None
@@ -63,6 +63,14 @@ class QueryRequest(BaseModel):
 
 class QueryStarted(BaseModel):
     query_id: str
+
+
+class ShareRequest(BaseModel):
+    query_id: str = Field(max_length=64)
+
+
+class Shared(BaseModel):
+    path: str
 
 
 class Transcript(BaseModel):

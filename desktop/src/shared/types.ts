@@ -68,9 +68,18 @@ export type SessionAction = keyof typeof SESSION_ACTIONS
 
 export type MouseButton = 'x1' | 'x2' | null
 
+/** The settings that hold a global shortcut. */
+export const HOTKEYS = ['hotkey', 'recordHotkey', 'stopHotkey'] as const
+export type HotkeySetting = (typeof HOTKEYS)[number]
+
 export interface Settings {
   repoPath: string | null
+  /** Shows the card and asks about what was just said. */
   hotkey: string
+  /** Starts or pauses listening; null is off. */
+  recordHotkey: string | null
+  /** Stops listening, which also clears the transcript; null is off. */
+  stopHotkey: string | null
   mouseButton: MouseButton
   warmEnabled: boolean
   /** No default: nothing is sent anywhere until the user has chosen both. */
@@ -106,6 +115,8 @@ export interface Connector {
   note: string | null
 }
 
+export type ShareResult = { path: string; error: null } | { path: null; error: string }
+
 /** What the main process tells the renderer. */
 export interface Status {
   backend: 'starting' | 'running' | 'failed'
@@ -131,14 +142,14 @@ export interface Bridge {
   connectors(): Promise<Connector[]>
   models(connectorId: string): Promise<ModelList>
   onLevels(listener: (levels: Levels) => void): () => void
-  /** Opens the tool's own sign-in in a terminal. Resolves to an error message, or null. */
-  signIn(connectorId: string): Promise<string | null>
   /** Resolves to an error message, or null on success. */
   updateSettings(change: Partial<Omit<Settings, 'repoPath'>>): Promise<string | null>
   /** An empty question means "what was just said". Resolves to an error message, or null. */
   ask(question: string): Promise<string | null>
   onQuery(listener: (event: QueryEvent) => void): () => void
   openRef(ref: string): Promise<void>
+  /** Saves the card of that question as Markdown and shows the file in its folder. */
+  share(queryId: string): Promise<ShareResult>
   copy(text: string): Promise<void>
   overlay: {
     /** The overlay was just opened for a new question; an argument means it failed to start. */

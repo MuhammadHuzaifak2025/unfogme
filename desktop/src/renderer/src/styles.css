@@ -392,6 +392,12 @@ button.link:hover:not(:disabled) {
   border-radius: 8px;
   background: var(--accent-soft);
 }
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
 .diagram svg {
   max-width: 100%;
   height: auto;

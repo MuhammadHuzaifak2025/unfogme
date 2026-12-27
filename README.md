@@ -87,6 +87,21 @@ Code is searched on your machine. The question (or recent transcript) and the ma
 sent to the provider behind the model you chose. Secret files and token-like strings are filtered out,
 but the filter cannot recognise every secret.
 
+## Share an answer
+
+When a colleague says "show me the reference", press **Share** on the card (Ask page or pop-up card), or type
+`share` in the terminal app. It saves a Markdown file to `Documents\unfogme\shares` and, in the desktop app,
+shows it in its folder ready to attach. In the terminal, `share <file or folder>` saves it elsewhere; an existing
+file is never overwritten. `UNFOGME_SHARE_DIR` changes the default folder.
+
+The file holds the question, the answer, each reference with its path, line range and code, what is not
+implemented, the diagram, the date, the model and the git commit. It does not hold the transcript: for a question
+taken from speech, the file only says so. Secret-like strings are filtered and local paths are removed, but the
+filter cannot recognise everything, and the answer itself may rephrase what was said. **Read the file before you
+send it.** If your Documents folder syncs to OneDrive, the file is synced too.
+
+The last 16 cards can be shared while the app is running. Cards are not kept after it closes.
+
 ## During a call
 
 Press **Start listening** or `Ctrl+Alt+R` (which also pauses), then `Alt+M` when you want the card; press it again to

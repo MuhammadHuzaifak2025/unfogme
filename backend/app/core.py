@@ -58,7 +58,10 @@ class Core:
         if choice == self.selected:
             return
         adapter = create_adapter(self.connectors, **choice) if provider and model else None
-        self.queries.set_harness(adapter)
+        label = None
+        if adapter:
+            label = f"{self.connectors[provider].label}, {model}" + (f", effort {effort}" if effort else "")
+        self.queries.set_harness(adapter, label)
         self.selected.update(choice)
 
     def set_repo(self, path: str) -> None:

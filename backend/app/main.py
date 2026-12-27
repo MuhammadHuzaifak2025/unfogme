@@ -22,6 +22,8 @@ from .schemas import (
     Models,
     QueryRequest,
     QueryStarted,
+    Shared,
+    ShareRequest,
     Transcript,
 )
 from .session import Session
@@ -174,6 +176,16 @@ def create_app(
     @app.delete("/query/{query_id}", status_code=204)
     def cancel_query(query_id: str) -> None:
         queries.cancel(query_id)
+
+    @app.post("/share")
+    def share(request: ShareRequest) -> Shared:
+        # No destination is accepted: a window can only save into the shares folder.
+        try:
+            return Shared(path=str(queries.share(request.query_id)))
+        except ValueError as error:
+            raise HTTPException(404, str(error)) from error
+        except OSError as error:
+            raise HTTPException(500, f"Could not save the file: {error.strerror or error}") from error
 
     @app.websocket("/events")
     async def events(socket: WebSocket) -> None:

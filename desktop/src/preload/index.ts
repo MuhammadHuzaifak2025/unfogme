@@ -22,6 +22,7 @@ const bridge: Bridge = {
   ask: (question) => ipcRenderer.invoke('query:ask', question),
   onQuery: (listener) => subscribe('query:event', listener),
   openRef: (ref) => ipcRenderer.invoke('ref:open', ref),
+  share: (queryId) => ipcRenderer.invoke('query:share', queryId),
   updateSettings: (change) => ipcRenderer.invoke('settings:update', change),
   copy: (text) => ipcRenderer.invoke('clipboard:write', text),
   overlay: {

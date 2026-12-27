@@ -139,3 +139,23 @@ def test_windows_accepts_and_releases_a_shortcut():
     finally:
         first.close()
         second.close()
+
+
+def test_share_needs_a_card(cli):
+    cli.execute("share")
+    assert "No card to share yet" in output(cli)
+
+
+def test_share_saves_the_last_card(cli, repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("UNFOGME_SHARE_DIR", str(tmp_path / "shares"))
+    cli.execute(f"repo {repo}")
+    cli.execute("use fake small high")
+    cli.execute("ask how are credits charged")
+    assert cli.answered.wait(10)
+    cli.execute("share")
+    cli.execute(f'/share "{tmp_path / "for sam.md"}"')
+    assert "Saved " in output(cli)
+    (saved,) = (tmp_path / "shares").iterdir()
+    text = saved.read_text(encoding="utf-8")
+    assert "how are credits charged" in text and "math.ceil" in text and "Fake, small, effort high" in text
+    assert (tmp_path / "for sam.md").is_file()

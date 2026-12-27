@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { ShareResult } from '../../shared/types'
 import { Diagram } from './Diagram'
 import type { QueryState } from './query-state'
 
@@ -13,6 +15,33 @@ function Ref({ value, verified }: { value: string; verified: boolean }) {
     <button className="ref link" title={`Open ${value} in VS Code`} onClick={() => void window.unfogme.openRef(value)}>
       {value}
     </button>
+  )
+}
+
+function Share({ queryId }: { queryId: string }) {
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<ShareResult | null>(null)
+  const share = async () => {
+    setSaving(true)
+    setResult(await window.unfogme.share(queryId))
+    setSaving(false)
+  }
+  return (
+    <p className="share">
+      <button
+        disabled={saving}
+        title="Save this card and its code as a Markdown file. The transcript is not included."
+        onClick={() => void share()}
+      >
+        Share
+      </button>
+      {result?.path && (
+        <span className="hint" title={result.path}>
+          Saved {result.path.split(/[\\/]/).pop()}
+        </span>
+      )}
+      {result?.error && <span className="error">{result.error}</span>}
+    </p>
   )
 }
 
@@ -54,6 +83,7 @@ export function Answer({ query }: { query: QueryState }) {
             </span>
             <button onClick={() => void window.unfogme.copy(card.clarifying_question)}>Copy</button>
           </p>
+          <Share key={shown.query_id} queryId={shown.query_id} />
           <small className="hint">
             {shown.cached ? `Prepared ${shown.age_s} s ago` : `${(shown.latency_ms / 1000).toFixed(1)} s`}
           </small>

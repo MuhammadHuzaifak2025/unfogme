@@ -8,3 +8,34 @@ __pycache__/
 .env
 .env.*
 *.log
+
+# Secrets and credentials
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+.npmrc
+.pypirc
+.netrc
+credentials
+credentials.json
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+*.tfstate
+*.tfstate.*
+
+# Local settings (may hold personal paths)
+*.local.json
+.claude/
+
+# Shared answers exported from the app (may quote private code)
+*.share.md
+unfogme-share*.md
+shares/

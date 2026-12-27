@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import WebSocket from 'ws'
-import { type Connector, type Health, type Levels, type ModelList, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent } from '../shared/types'
+import { type Connector, type Health, type Levels, type ModelList, type QueryEvent, SESSION_ACTIONS, type Segment, type MouseButton, type SessionAction, type Status, type TranscriptEvent, type ShareResult } from '../shared/types'
 import { type BackendEvent, applyEvent } from './events'
 import { type Connection, Sidecar, type SidecarOptions } from './sidecar'
 
@@ -75,6 +75,15 @@ export class Backend extends EventEmitter<{
   cancelQuery(): void {
     if (this.queryId) void this.command('DELETE', `/query/${this.queryId}`)
     this.queryId = null
+  }
+
+  /** The backend writes the file and chooses where, so no path comes from a window. */
+  async share(queryId: string): Promise<ShareResult> {
+    let path = ''
+    const error = await this.command('POST', '/share', { query_id: queryId }, (body) => {
+      path = (body as { path: string }).path
+    })
+    return error === null ? { path, error } : { path: null, error }
   }
 
   /** Sends only the fields given. */

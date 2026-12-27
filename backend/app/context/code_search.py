@@ -84,6 +84,7 @@ class Context:
     terms: list[str]
     hits: list[Hit] = field(default_factory=list)
     git: str = ""
+    uncommitted: set[str] = field(default_factory=set)  # hit files that differ from HEAD
 
     def prompt(self) -> str:
         parts = []
@@ -93,6 +94,15 @@ class Context:
         if self.git:
             parts.append(f"=== git ===\n{self.git}")
         return "\n\n".join(parts)
+
+
+def find_hit(ref: str, hits: list[Hit]) -> Hit | None:
+    """The block containing the line that a "path:line" or "path:line-line" ref points at."""
+    match = re.fullmatch(r"(.+?):(\d+)(?:-\d+)?", ref.strip())
+    if not match:
+        return None
+    path, line = match[1].replace("\\", "/"), int(match[2])
+    return next((h for h in hits if h.path == path and h.start <= line <= h.end), None)
 
 
 class SearchTimeout(Exception):
@@ -164,6 +174,7 @@ class CodeSearch:
             per_file[hit.path] += 1
             size += len(hit.snippet)
 
+        context.uncommitted = changed & {h.path for h in context.hits}
         context.git = self._git_summary([h.path for h in context.hits], changed)
         return context
 

@@ -115,6 +115,8 @@ export interface Connector {
   note: string | null
 }
 
+export type ShareResult = { path: string; error: null } | { path: null; error: string }
+
 /** What the main process tells the renderer. */
 export interface Status {
   backend: 'starting' | 'running' | 'failed'
@@ -146,6 +148,8 @@ export interface Bridge {
   ask(question: string): Promise<string | null>
   onQuery(listener: (event: QueryEvent) => void): () => void
   openRef(ref: string): Promise<void>
+  /** Saves the card of that question as Markdown and shows the file in its folder. */
+  share(queryId: string): Promise<ShareResult>
   copy(text: string): Promise<void>
   overlay: {
     /** The overlay was just opened for a new question; an argument means it failed to start. */

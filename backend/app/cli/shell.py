@@ -25,6 +25,7 @@ Asking
   ask [question]               no question means "what was just said"
   cancel                       stop the question in progress
   diagram                      the diagram of the last card, as Mermaid text
+  share [file or folder]       save the last card and its code as Markdown, to send to someone
 Model
   connectors                   coding tools that can answer
   models [connector]           models and effort levels
@@ -44,7 +45,7 @@ Settings
 COMMANDS = [line.split()[0] for line in HELP.splitlines() if line.startswith("  ")]
 
 # These act on a running session, so they mean nothing as a one-off `unfogme <command>`.
-SHELL_ONLY = {"start", "pause", "stop", "clear", "cancel", "transcript", "diagram"}
+SHELL_ONLY = {"start", "pause", "stop", "clear", "cancel", "transcript", "diagram", "share"}
 
 CONSENT = """unfogme transcribes your microphone and your computer's sound on this machine. Audio and transcript
 stay in memory and are not saved. When you ask a question, the text heard in the last 90 seconds and
@@ -89,6 +90,7 @@ class Shell:
         self._query: str | None = None
         self._partial: str | None = None
         self._diagram = ""
+        self._card: str | None = None  # the question whose card was shown last
         self._audio = ""
         # Shortcut presses are handled here, so a slow start never blocks the thread reading keys.
         self._presses: queue.Queue = queue.Queue()
@@ -236,6 +238,7 @@ class Shell:
             self.say(f">> {render.clean(self._partial)}")
         elif kind == "query.card":
             self._diagram = data["card"]["mermaid_diagram"]
+            self._card = data["query_id"]
             self.say(render.card(data, self._partial))
             if not data["cached"]:
                 self._query = None
@@ -312,6 +315,14 @@ class Shell:
 
     def do_diagram(self, _: str) -> None:
         self.say(render.clean(self._diagram) if self._diagram else "No card yet.")
+
+    def do_share(self, destination: str) -> None:
+        if not self._card:
+            self.say("No card to share yet. Ask a question first.")
+            return
+        path = self.core.queries.share(self._card, destination.strip("\"'") or None)
+        self.say(f"Saved {path}")
+        self.say("It holds the answer and code excerpts, not the transcript. Read it before you send it.")
 
     def do_heard(self, value: str) -> None:
         self.settings.show_heard = _on_off(value, "heard on|off")

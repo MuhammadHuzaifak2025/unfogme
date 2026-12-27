@@ -15,6 +15,7 @@ import { Backend } from './backend'
 import { Overlay } from './overlay'
 import { editorUrl } from './refs'
 import { loadSettings, saveSettings } from './settings'
+import { shareCard } from './share'
 import type { SidecarOptions } from './sidecar'
 import { createTray } from './tray'
 import { APP_ICON, load, webPreferences } from './window-options'
@@ -258,6 +259,13 @@ function main(): void {
       const url = settings.repoPath && typeof ref === 'string' ? editorUrl(settings.repoPath, ref) : null
       if (url) await shell.openExternal(url)
     })
+    ipcMain.handle('query:share', (_event, queryId: unknown) =>
+      shareCard(
+        queryId,
+        (id) => backend.share(id),
+        (path) => shell.showItemInFolder(path)
+      )
+    )
     ipcMain.handle('clipboard:write', (_event, text: unknown) => {
       if (typeof text === 'string') clipboard.writeText(text.slice(0, 2_000))
     })

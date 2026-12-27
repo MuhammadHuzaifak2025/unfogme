@@ -119,7 +119,11 @@ API instead, set `UNFOGME_USE_API_KEY=1`.
 The speech model is chosen on the **Models** page (or with `speech`) and downloaded the first time it is used:
 `tiny.en` (75 MB), `base.en` (default, 145 MB), `base` (145 MB) or `small.en` (480 MB).
 
+<<<<<<< HEAD
 ## Privacy
+=======
+## During a call
+>>>>>>> origin/feature/share
 
 - Audio and transcript stay in memory and are not saved. Speech is transcribed on your machine.
 - When you ask, the question or the last 90 seconds of transcript, plus matching code excerpts, are sent to the

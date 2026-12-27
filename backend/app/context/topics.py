@@ -25,6 +25,7 @@ class Entry:
     mtimes: dict[str, int]
     head: str
     warmed_at: float
+    context: Context  # the code the card was made from
 
 
 def _keys(context: Context) -> frozenset:
@@ -53,7 +54,7 @@ class TopicCache:
                 return
             keys = _keys(context)
             mtimes = {h.path: _mtime(repo / h.path) for h in context.hits}
-            self._entries[keys] = Entry(keys, card, mtimes, head, time.time())
+            self._entries[keys] = Entry(keys, card, mtimes, head, time.time(), context)
             self._entries.move_to_end(keys)
             while len(self._entries) > self.SIZE:
                 self._entries.popitem(last=False)

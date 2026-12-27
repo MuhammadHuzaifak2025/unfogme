@@ -65,5 +65,13 @@ class QueryStarted(BaseModel):
     query_id: str
 
 
+class ShareRequest(BaseModel):
+    query_id: str = Field(max_length=64)
+
+
+class Shared(BaseModel):
+    path: str
+
+
 class Transcript(BaseModel):
     segments: list[TranscriptSegment]

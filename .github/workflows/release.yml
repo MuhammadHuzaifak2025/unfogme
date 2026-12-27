@@ -1,0 +1,49 @@
+name: release
+
+# A tag such as v0.1.0 builds the Windows download and publishes it as a release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ripgrep
+        working-directory: desktop
+        run: npm ci
+      - name: Dependencies
+        run: python -m pip install "./backend[dev]" "pyinstaller>=6,<7"
+      - name: Tests
+        working-directory: backend
+        run: python -m pytest
+      - name: Build
+        run: python backend/release/build.py
+      - name: Check the built program
+        run: backend\dist\unfogme\unfogme.exe --selftest
+      - name: The tag must match the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test -f "backend/dist/unfogme-${GITHUB_REF_NAME#v}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unfogme-windows
+          path: backend/dist/*.zip
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" backend/dist/*.zip --title "unfogme $GITHUB_REF_NAME" --generate-notes

@@ -8,7 +8,7 @@ It listens to your microphone and your computer's sound, turns speech into text 
 repository, and shows a short card: the answer, the files and lines it came from, what is not implemented, and a
 diagram. When a colleague says "show me the reference", share the card as a Markdown file.
 
-Early release, Windows 11 only. It is run from source: there is no installer yet.
+Early release, Windows 11 only. The terminal app can be downloaded; the desktop app is run from source.
 
 ## What you get
 
@@ -29,7 +29,17 @@ Early release, Windows 11 only. It is run from source: there is no installer yet
 
 unfogme has no accounts or sign-in of its own. Sign in to Claude Code or OpenCode in that tool, before you start.
 
-## Install
+## Download
+
+Get `unfogme-<version>-windows-x64.zip` from the
+[latest release](https://github.com/MuhammadHuzaifak2025/unfogme/releases/latest), unzip it and run
+`unfogme\\unfogme.exe`. This is the terminal app, and it needs no Python. You still need `git` and a signed-in Claude
+Code or OpenCode. The speech model is downloaded the first time you use it.
+
+The program is not code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**, if you
+trust the download.
+
+## Install from source
 
 ```powershell
 git clone https://github.com/MuhammadHuzaifak2025/unfogme.git
@@ -170,3 +180,7 @@ The [system design](Documentation/system_design.md) explains how the parts fit t
 
 `main` cannot be pushed to directly. Fork or branch, open a pull request, and wait for a review. Please run the tests
 first. Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+[MIT](LICENSE). Third-party components keep their own licenses, which are included in the download.

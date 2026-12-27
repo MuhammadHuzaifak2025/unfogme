@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +43,9 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def find_rg() -> str | None:
     if configured := os.environ.get("UNFOGME_RG"):
         return configured if Path(configured).is_file() else None
+    # unfogme.exe carries its own copy.
+    if getattr(sys, "frozen", False) and (bundled := Path(sys._MEIPASS) / "rg.exe").is_file():
+        return str(bundled)
     if found := shutil.which("rg"):
         return found
     # The desktop app's npm dependency, for running the backend on its own.

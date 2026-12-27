@@ -3,7 +3,7 @@
 import logging
 import threading
 
-from .context.code_search import CodeSearch, find_rg
+from .context.code_search import CodeSearch, SearchTimeout, find_rg
 from .context.topics import is_relevant
 from .harnesses.base import HarnessError
 from .query import QueryService
@@ -17,7 +17,7 @@ class WarmLoop:
         self.session = session
         self.queries = queries
         self.interval = interval
-        self.enabled = True
+        self.enabled = False  # it sends speech without being asked, so it is opt-in
         self._last_segment = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -34,7 +34,7 @@ class WarmLoop:
         while not self._stop.wait(self.interval):
             try:
                 self.tick()
-            except HarnessError as error:
+            except (HarnessError, SearchTimeout) as error:
                 log.info("Warm-up skipped: %s", error)
             except Exception:
                 log.exception("Warm-up failed")

@@ -25,7 +25,7 @@ class CliSettings:
     effort: str | None = None
     speech_model: str = DEFAULT_SPEECH_MODEL
     mouse_button: str | None = None
-    warm_enabled: bool = True
+    warm_enabled: bool = False
     show_heard: bool = True
     consented: bool = False
     hotkeys: dict[str, str | None] = field(default_factory=lambda: dict(HOTKEYS))
@@ -61,7 +61,7 @@ def load(path: Path) -> CliSettings:
         effort=text("effort"),
         speech_model=text("speech_model") if raw.get("speech_model") in SPEECH_MODELS else DEFAULT_SPEECH_MODEL,
         mouse_button=raw.get("mouse_button") if raw.get("mouse_button") in ("x1", "x2") else None,
-        warm_enabled=raw.get("warm_enabled") is not False,
+        warm_enabled=raw.get("warm_enabled") is True,
         show_heard=raw.get("show_heard") is not False,
         consented=raw.get("consented") is True,
         hotkeys=_hotkeys(raw.get("hotkeys")),

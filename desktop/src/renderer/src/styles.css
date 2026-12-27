@@ -141,13 +141,8 @@ aside {
   padding: 0 6px;
 }
 .logo {
-  display: grid;
-  place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
 }
 aside nav {
   display: flex;

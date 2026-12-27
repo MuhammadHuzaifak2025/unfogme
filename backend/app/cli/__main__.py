@@ -7,6 +7,14 @@ from .settings import default_path
 from .shell import CONSENT, SHELL_ONLY, Shell
 
 
+# The logo in plain characters, so any console can show it.
+BANNER = r"""
+ --.  /   \
+ ----<     >   unfogme
+ --'  \   /
+"""
+
+
 def run_once(words: list[str]) -> int:
     shell = Shell(default_path())
     try:
@@ -49,7 +57,7 @@ def interactive() -> int:
         )  # fmt: skip
         shell.redraw = lambda: prompt.app.invalidate()
         try:
-            shell.say("unfogme. Type 'help' for commands.")
+            shell.say(BANNER + "Type 'help' for commands.")
             shell.apply_saved()
             shell.listen_for_keys()
             if not shell.settings.consented:

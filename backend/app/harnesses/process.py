@@ -32,8 +32,3 @@ def run(args: list[str], env: dict | None = None, timeout: float = 20) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return done.stdout.decode("utf-8", errors="replace")
-
-
-def open_console(args: list[str]) -> None:
-    """A visible terminal, for a CLI's own interactive sign-in. We never see the credentials."""
-    subprocess.Popen(args, env=clean_env(), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))

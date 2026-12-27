@@ -5,9 +5,9 @@ import re
 import shutil
 
 from .base import HarnessAdapter
-from .claude_code import SYSTEM_PROMPT, ClaudeCodeAdapter, resolve_claude
+from .claude_code import SYSTEM_PROMPT, ClaudeCodeAdapter, claude_env, resolve_claude
 from .opencode import OpenCodeAdapter, resolve_opencode
-from .process import open_console, run
+from .process import run
 
 # A leading dash would be read by the CLI as another option.
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]\-]{0,99}")
@@ -48,9 +48,6 @@ class Connector:
         """Reasoning effort levels offered by each model."""
         return {}
 
-    def login_args(self) -> list[str] | None:
-        return None
-
     def adapter(self, model: str, effort: str | None = None) -> HarnessAdapter:
         raise ValueError(f"{self.label} cannot be selected yet")
 
@@ -62,12 +59,6 @@ class Connector:
             "signed_in": signed_in, "detail": detail, "note": self.note,
         }  # fmt: skip
 
-    def sign_in(self) -> None:
-        args = self.login_args()
-        if not self.path() or not args:
-            raise ValueError(f"{self.label} is not installed")
-        open_console(args)
-
 
 class Claude(Connector):
     id, label = "claude", "Claude Code"
@@ -78,7 +69,7 @@ class Claude(Connector):
 
     def signed_in(self):
         try:
-            status = json.loads(run([self.path(), "auth", "status"]))
+            status = json.loads(run([self.path(), "auth", "status"], env=claude_env()))
         except ValueError:
             return None, None
         # Only the plan: the output also holds the account's email, which we do not need.
@@ -90,9 +81,6 @@ class Claude(Connector):
 
     def efforts(self):
         return {model: CLAUDE_EFFORTS for model in CLAUDE_MODELS}
-
-    def login_args(self):
-        return [self.path(), "auth", "login"]
 
     def adapter(self, model, effort=None):
         if effort and effort not in CLAUDE_EFFORTS:
@@ -125,9 +113,6 @@ class OpenCode(Connector):
 
     def efforts(self):
         return {model: variants for model, variants in self.catalog().items() if variants}
-
-    def login_args(self):
-        return [self.path(), "providers", "login"]
 
     def adapter(self, model, effort=None):
         return OpenCodeAdapter(model, SYSTEM_PROMPT, effort=effort)

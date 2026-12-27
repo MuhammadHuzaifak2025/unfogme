@@ -140,8 +140,6 @@ export interface Bridge {
   connectors(): Promise<Connector[]>
   models(connectorId: string): Promise<ModelList>
   onLevels(listener: (levels: Levels) => void): () => void
-  /** Opens the tool's own sign-in in a terminal. Resolves to an error message, or null. */
-  signIn(connectorId: string): Promise<string | null>
   /** Resolves to an error message, or null on success. */
   updateSettings(change: Partial<Omit<Settings, 'repoPath'>>): Promise<string | null>
   /** An empty question means "what was just said". Resolves to an error message, or null. */

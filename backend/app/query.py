@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from .context.code_search import CodeSearch, Context, find_rg
+from .context.code_search import CodeSearch, Context, SearchTimeout, find_rg
 from .context.redact import redact
 from .context.topics import TopicCache
 from .harnesses.base import GlanceCard, HarnessAdapter, HarnessError
@@ -207,6 +207,8 @@ class QueryService:
                  latency_ms=round((time.monotonic() - started) * 1000))
             if not cancel.is_set():
                 self.topics.put(repo, context, payload, head, generation)
+        except SearchTimeout as error:
+            fail("search_timeout", f"{error}. There may be matches: choose a smaller folder and ask again.")
         except HarnessError as error:
             fail("harness", str(error))
         except Exception:

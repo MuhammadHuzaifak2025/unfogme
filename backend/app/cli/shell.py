@@ -31,7 +31,6 @@ Model
   use <connector> <model> [effort]
   model <name>                 another model of the same connector
   effort <level>|default       reasoning effort
-  login <connector>            the tool's own sign-in, in a new window
   speech [name]                speech-to-text model
 Settings
   settings                     everything as it is now
@@ -48,8 +47,10 @@ COMMANDS = [line.split()[0] for line in HELP.splitlines() if line.startswith("  
 SHELL_ONLY = {"start", "pause", "stop", "clear", "cancel", "transcript", "diagram"}
 
 CONSENT = """unfogme transcribes your microphone and your computer's sound on this machine. Audio and transcript
-stay in memory and are not saved. Where the law or your company policy requires it, tell the other
-participants before you start."""
+stay in memory and are not saved. When you ask a question, the text heard in the last 90 seconds and
+matching code from your repository are sent to the AI provider of the model you chose. If you turn on
+"prepare cards" (off by default), this also happens on its own while you listen. Where the law or your
+company policy requires it, tell the other participants before you start."""
 
 ACTIONS = {"record": "start or pause listening", "stop": "stop listening", "ask": "ask about what was just said"}
 
@@ -325,7 +326,7 @@ class Shell:
             elif not info["installed"]:
                 state = "not installed"
             elif info["signed_in"] is False:
-                state = f"not signed in: login {info['id']}"
+                state = f"not signed in: sign in with {info['id']} itself, in a terminal"
             else:
                 state = info["detail"] or "installed"
             selected = "*" if info["id"] == self.core.selected["provider"] else " "
@@ -378,10 +379,6 @@ class Shell:
         if name not in self.core.connectors:
             raise ValueError(f"Unknown connector. One of: {', '.join(self.core.connectors)}")
         return self.core.connectors[name]
-
-    def do_login(self, name: str) -> None:
-        self._connector(name, "login <connector>").sign_in()
-        self.say("Sign in in the window that opened.")
 
     def do_speech(self, name: str) -> None:
         if not name:

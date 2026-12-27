@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Bridge, Status } from '../../shared/types'
+import logo from './assets/icon.png'
 import { Live } from './Live'
 import { Models } from './Models'
 import { Settings } from './Settings'
@@ -37,7 +38,7 @@ export function App() {
     <div className="shell">
       <aside>
         <div className="brand">
-          <span className="logo">u</span>
+          <img className="logo" src={logo} alt="" />
           unfogme
         </div>
         <nav>

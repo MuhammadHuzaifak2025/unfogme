@@ -17,7 +17,7 @@ import { editorUrl } from './refs'
 import { loadSettings, saveSettings } from './settings'
 import type { SidecarOptions } from './sidecar'
 import { createTray } from './tray'
-import { load, webPreferences } from './window-options'
+import { APP_ICON, load, webPreferences } from './window-options'
 
 let window: BrowserWindow | null = null
 let quitting = false
@@ -43,6 +43,7 @@ function showWindow(): void {
     minHeight: 520,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#101114' : '#f6f7f9',
     title: 'unfogme',
+    icon: APP_ICON,
     autoHideMenuBar: true,
     webPreferences: webPreferences()
   })
@@ -248,7 +249,6 @@ function main(): void {
     })
     ipcMain.handle('connectors:list', () => backend.connectors())
     ipcMain.handle('connectors:models', (_event, id: unknown) => backend.models(String(id)))
-    ipcMain.handle('connectors:sign-in', (_event, id: unknown) => backend.signIn(String(id)))
     ipcMain.handle('settings:update', (_event, change: Partial<Settings>) => updateSettings(change ?? {}))
     ipcMain.handle('query:ask', (_event, question: unknown) =>
       backend.ask(typeof question === 'string' ? question.slice(0, 500) : '')

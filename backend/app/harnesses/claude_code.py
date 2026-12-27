@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import queue
 import re
 import subprocess
@@ -61,10 +62,19 @@ def resolve_claude() -> str | None:
     return resolve_npm("claude", "@anthropic-ai", "claude-code", "bin", "claude.exe")
 
 
+def claude_env() -> dict[str, str]:
+    """An API key left in the environment would bill the API instead of the signed-in plan."""
+    env = clean_env()
+    if os.environ.get("UNFOGME_USE_API_KEY") != "1":
+        env.pop("ANTHROPIC_API_KEY", None)
+        env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    return env
+
+
 class _Process:
     def __init__(self, args: list[str], cwd: str) -> None:
         self.popen = subprocess.Popen(
-            args, cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            args, cwd=cwd, env=claude_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
         )  # fmt: skip
         self.lines: queue.Queue = queue.Queue()

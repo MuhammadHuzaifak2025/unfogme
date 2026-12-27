@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Desktop dependencies (brings ripgrep, which the backend tests use)
+        working-directory: desktop
+        run: npm ci
+      - name: Backend dependencies
+        working-directory: backend
+        run: python -m pip install -e ".[dev]"
+      - name: Backend tests
+        working-directory: backend
+        run: python -m pytest
+      - name: Typecheck
+        working-directory: desktop
+        run: npm run typecheck
+      - name: Desktop tests
+        working-directory: desktop
+        run: npm test

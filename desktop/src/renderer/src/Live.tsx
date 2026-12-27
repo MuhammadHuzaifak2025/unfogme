@@ -45,8 +45,10 @@ export function Live({ status, chooseModel }: { status: Status; chooseModel: () 
         <h2>Before you listen</h2>
         <p>
           unfogme transcribes your microphone and your computer&apos;s sound on this machine. Audio and transcript stay
-          in memory and are not saved. Where the law or your company policy requires it, tell the other participants
-          before you start.
+          in memory and are not saved. When you ask a question, the text heard in the last 90 seconds and matching code
+          from your repository are sent to the AI provider of the model you chose. If you turn on &quot;prepare
+          cards&quot; (off by default), this also happens on its own while you listen. Where the law or your company
+          policy requires it, tell the other participants before you start.
         </p>
         <button className="primary" onClick={() => void window.unfogme.acceptConsent()}>
           I understand

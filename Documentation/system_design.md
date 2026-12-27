@@ -156,8 +156,7 @@ The interface is the spec's `HarnessAdapter`, plus `check()` for setup and `clos
 
 ### Connectors (added after Phase 4)
 
-The user picks a connector and a model; there is no default. `GET /connectors`, `GET /connectors/{id}/models`,
-`POST /connectors/{id}/login` (opens the tool's own sign-in; the app never handles credentials) and
+The user picks a connector and a model; there is no default. `GET /connectors`, `GET /connectors/{id}/models` and
 `PUT /config {provider, model}`.
 
 OpenCode by default lets the model read files and run commands, and saves prompts to a database. The adapter

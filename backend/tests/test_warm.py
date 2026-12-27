@@ -19,7 +19,10 @@ def setup(repo):
     session.on_clear = queries.clear_topics
     queries.set_repo(str(repo))
     session.start()
-    return session, queries, WarmLoop(session, queries), events
+    warm = WarmLoop(session, queries)
+    assert not warm.enabled  # opt-in
+    warm.enabled = True
+    return session, queries, warm, events
 
 
 def say(session, text):

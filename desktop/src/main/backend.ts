@@ -98,10 +98,6 @@ export class Backend extends EventEmitter<{
     return this.read<ModelList>(`/connectors/${encodeURIComponent(id)}/models`, { models: [], efforts: {} })
   }
 
-  signIn(id: string): Promise<string | null> {
-    return this.command('POST', `/connectors/${encodeURIComponent(id)}/login`)
-  }
-
   private async read<T>(path: string, fallback: T): Promise<T> {
     try {
       const response = await this.request('GET', path)

@@ -160,13 +160,6 @@ def create_app(
         found = connector(connector_id)
         return Models(models=found.models(), efforts=found.efforts())
 
-    @app.post("/connectors/{connector_id}/login", status_code=204)
-    def login(connector_id: str) -> None:
-        try:
-            connector(connector_id).sign_in()
-        except (ValueError, OSError) as error:
-            raise HTTPException(422, str(error)) from error
-
     @app.post("/query", status_code=202)
     def query(request: QueryRequest) -> QueryStarted:
         return QueryStarted(query_id=queries.start(request.question))

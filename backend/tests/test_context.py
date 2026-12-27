@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from app.context.code_search import CodeSearch, extract_terms, find_rg
+from app.context.code_search import CodeSearch, SearchTimeout, extract_terms, find_rg
 from app.context.redact import is_denied, redact
 from app.context.vocabulary import repo_vocabulary
 
@@ -72,3 +72,94 @@ def test_vocabulary_has_the_repo_words_and_no_secrets(repo):
     assert {"stripe", "Webhook Handler", "charge"} <= set(words)
     assert "os" not in words and "Top Secret Thing" not in words
     assert len(", ".join(words)) <= 300
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "DB_PASSWORD=SuperSecret123",
+        "export API_KEY=SuperSecret123",
+        "      - DB_PASSWORD=SuperSecret123",
+        "docker run -e DB_PASSWORD=SuperSecret123 app",
+        "+DB_PASSWORD=SuperSecret123",
+        "spring.datasource.password=SuperSecret123",
+        "password: SuperSecret123",
+        "  client_secret: SuperSecret123  # live",
+        'password: str = "SuperSecret123"',
+        'const apiKey: string | undefined = "SuperSecret123"',
+        'password := "SuperSecret123"',
+        'os.getenv("JWT_SECRET", "SuperSecret123")',
+        'os.environ.get("JWT_SECRET", default="SuperSecret123")',
+        'const s = process.env.JWT_SECRET || "SuperSecret123"',
+        'secret = os.getenv("JWT_SECRET") or "SuperSecret123"',
+        "DB_URL: ${DB_PASSWORD:-SuperSecret123}",
+        '"Main": "Server=db;User Id=sa;Password=SuperSecret123;"',
+    ],
+)
+def test_every_way_of_writing_a_secret_is_redacted(line):
+    assert "SuperSecret123" not in redact(line)
+    assert redact(f"{line}\r\nnext").endswith("\r\nnext")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "token = get_token()",
+        "password = request.password",
+        "password = user_password",
+        "        password=password,",
+        "  password: string;",
+        "    token: str",
+        "    api_key: SecretStr",
+        "max_tokens: 4096",
+        "MAX_TOKENS=4096",
+        'api_key = os.environ["API_KEY"]',
+        "password: ${DB_PASSWORD}",
+        "  token: this.token,",
+        "if token == expected_token:",
+    ],
+)
+def test_code_that_only_names_a_secret_is_left_alone(line):
+    assert redact(line) == line
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["api/appsettings.json", "appsettings.Production.json", "docker-compose.yml", "compose.yaml",
+     "src/main/resources/application.properties", "application-prod.yml"],
+)  # fmt: skip
+def test_configuration_files_are_denied(path):
+    assert is_denied(path)
+
+
+@needs_rg
+def test_git_filters_from_the_repo_config_do_not_run(repo, tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                       cwd=repo, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # fmt: skip
+
+    git("init")
+    git("add", "billing")
+    git("commit", "-m", "add credit charging")
+    marker = tmp_path / "ran"
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("*.py filter=evil filter=a=b\n*.py filter=a=b\n")
+    for driver in ("evil", "a=b"):
+        with (repo / ".git" / "config").open("a") as config:
+            config.write(f"[filter \"{driver}\"]\n\tclean = touch '{marker.as_posix()}'; cat\n"
+                         f"\tprocess = touch '{marker.as_posix()}'\n\trequired = true\n")  # fmt: skip
+    path = repo / "billing" / "credits.py"
+    path.write_text(path.read_text().replace("/ 1000", "/ 500"))
+
+    assert "/ 500" in CodeSearch(repo, rg).search("credits").git
+    assert not marker.exists()
+
+
+@needs_rg
+def test_a_slow_search_is_not_reported_as_no_match(repo, monkeypatch):
+    def too_slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args, 5)
+
+    monkeypatch.setattr(subprocess, "run", too_slow)
+    with pytest.raises(SearchTimeout):
+        CodeSearch(repo, rg).search("credits")
